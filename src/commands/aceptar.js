@@ -7,11 +7,11 @@ const SIGNATURE =
 const MIN_POR_COMANDO = 5     
 const MAX_POR_COMANDO = 200   
 const LOTE = 1                
-const PAUSA_MIN_MS = 3000     
-const PAUSA_MAX_MS = 6000
-const DESCANSO_CADA = 10       
-const DESCANSO_MIN_MS = 10000 
-const DESCANSO_MAX_MS = 20000
+const PAUSA_MIN_MS = 2000
+const PAUSA_MAX_MS = 4000
+const DESCANSO_CADA = 10
+const DESCANSO_MIN_MS = 6000
+const DESCANSO_MAX_MS = 10000
 const ESPERA_ENTRE_USOS_MS = 2 * 60 * 1000  
 
 const enCurso = new Set()     
