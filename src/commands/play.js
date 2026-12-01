@@ -1,6 +1,7 @@
 import fs from "fs"
 import path from "path"
 import yts from "yt-search"
+import https from "https"
 import axios from "axios"
 import { createCanvas, loadImage } from "canvas"
 import config from "../config.js"
@@ -16,6 +17,57 @@ const RAPID_KEY = process.env.RAPIDAPI_KEY || "8b004a7ff9msh658214a8fb106f2p1213
 const RAPID_HEADERS = { "x-rapidapi-host": RAPID_HOST, "x-rapidapi-key": RAPID_KEY }
 
 const THUMB_URL = "https://i.postimg.cc/zvGnpW8F/7-C5-CF8-AB-92-E7-45-F5-89-D5-97291-B10761-D.png"
+
+function parsearYT(html) {
+  const m = html.match(/var ytInitialData = (\{.*?\});<\/script>/s)
+  if (!m) return []
+  const data = JSON.parse(m[1])
+  const secs = data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || []
+  const out = []
+  for (const sec of secs) {
+    for (const it of sec?.itemSectionRenderer?.contents || []) {
+      const v = it.videoRenderer
+      if (!v?.videoId) continue
+      const ts = v.lengthText?.simpleText || ""
+      const seconds = ts ? ts.split(":").reduce((a, b) => a * 60 + Number(b), 0) : 0
+      const thumbs = v.thumbnail?.thumbnails || []
+      out.push({
+        title: v.title?.runs?.[0]?.text || "",
+        url: `https://www.youtube.com/watch?v=${v.videoId}`,
+        seconds,
+        timestamp: ts,
+        views: Number(String(v.viewCountText?.simpleText || "").replace(/\D/g, "")) || 0,
+        ago: v.publishedTimeText?.simpleText || "",
+        author: { name: v.ownerText?.runs?.[0]?.text || "" },
+        image: thumbs.length ? thumbs[thumbs.length - 1].url : ""
+      })
+    }
+  }
+  return out
+}
+
+function buscarYT(q) {
+  return new Promise((resolve, reject) => {
+    const req = https.get({
+      host: "www.youtube.com",
+      path: `/results?search_query=${encodeURIComponent(q)}&hl=en&gl=US`,
+      maxHeaderSize: 262144,
+      headers: {
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "accept-language": "en-US,en;q=0.9",
+        cookie: "CONSENT=YES+1; SOCS=CAI"
+      }
+    }, res => {
+      const chunks = []
+      res.on("data", c => chunks.push(c))
+      res.on("end", () => {
+        try { resolve({ videos: parsearYT(Buffer.concat(chunks).toString("utf8")) }) } catch (e) { reject(e) }
+      })
+    })
+    req.on("error", reject)
+    req.setTimeout(15000, () => req.destroy(new Error("timeout")))
+  })
+}
 
 function formatearTiempo(segundos) {
   if (!segundos || isNaN(segundos)) return "0:00"
@@ -234,7 +286,7 @@ export default async function play(sock, msg, { args, usedPrefix = "." }) {
 
     await sock.sendMessage(chatId, { react: { text: "⏳", key: msg.key } })
 
-    const res = await yts(text)
+    const res = await yts(text).catch(() => buscarYT(text))
     if (!res?.videos?.length) throw "Sin resultados"
 
     const video = res.videos[0]
