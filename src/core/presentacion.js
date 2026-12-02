@@ -92,6 +92,12 @@ export async function esAdmin(sock, chatId, claves) {
   )
 }
 
+export async function esAdminGrupo(sock, msg, senderNum) {
+  const chatId = msg?.key?.remoteJid
+  if (!chatId || !String(chatId).endsWith("@g.us")) return false
+  try { return await esAdmin(sock, chatId, clavesDe(sock, msg, senderNum)) } catch { return false }
+}
+
 async function adminsDe(sock, chatId) {
   const md = await sock.groupMetadata(chatId)
   const yo = new Set([dig(sock.user?.id), dig(sock.user?.lid)].filter(Boolean))
@@ -207,6 +213,8 @@ export async function presentacionWatcher(sock, msg) {
   } else if (!(edad && pais)) {
     return
   }
+
+  if (await esAdminGrupo(sock, msg)) return
 
   const jid = buildUserMentionJid(sock, msg)
   const tag = buildUserMentionTag(sock, msg)
