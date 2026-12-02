@@ -10,7 +10,7 @@ import {
   downloadContentFromMessage
 } from "baileys"
 import { buildUserMentionJid, buildUserMentionTag } from "../core/ratelimit.js"
-import { estadoPresentacion, avisoPresentacion } from "../core/presentacion.js"
+import { estadoPresentacion, avisoPresentacion, esAdminGrupo } from "../core/presentacion.js"
 
 const MAX_AUDIO_SEG = 16
 const MAX_VIDEO_SEG = 16
@@ -336,7 +336,7 @@ export default async function saudio(sock, msg, { command = "saudio", usedPrefix
 
   if (!isOwner) {
     const estadoPres = estadoPresentacion(sock, msg, senderNum)
-    if (estadoPres !== "aprobado") {
+    if (estadoPres !== "aprobado" && !(await esAdminGrupo(sock, msg, senderNum))) {
       await reaccion(sock, msg, "🚫")
       return sock.sendMessage(chatId, {
         text: avisoPresentacion(sock, msg, estadoPres, `${usedPrefix}${command}`),
