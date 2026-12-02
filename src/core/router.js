@@ -16,6 +16,9 @@ import { checkRateLimit, buildUserMentionJid, buildUserMentionTag } from "./rate
 import reportar from "../commands/reportar.js"
 import escanear from "../commands/escanear.js"
 
+import aprobar from "../commands/aprobar.js"
+import { presentacionWatcher } from "./presentacion.js"
+
 import sticker from "../commands/sticker.js"
 import play from "../commands/play.js"
 import resetsession from "../commands/resetsession.js"
@@ -111,6 +114,7 @@ estadoconteo,
   golpear,
   afk,
   antiporno,
+  aprobar, rechazar: aprobar,
   reiniciarconteo: reiniciarConteo,
   kiss,
   dsticker: detectarSticker,
@@ -589,6 +593,7 @@ try {
 
     // 🌙 AFK — detecta menciones y vuelta del usuario
     try { await afkWatcher(sock, msg) } catch (e) { console.error("[afkWatcher]", e) }
+        try { await presentacionWatcher(sock, msg) } catch (e) { console.error("[presentacion]", e) }
     
     const prefix = config.prefix || "."
     if (fromMe && (!text || !text.startsWith(prefix))) return
