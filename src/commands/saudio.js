@@ -10,6 +10,7 @@ import {
   downloadContentFromMessage
 } from "baileys"
 import { buildUserMentionJid, buildUserMentionTag } from "../core/ratelimit.js"
+import { estadoPresentacion, avisoPresentacion } from "../core/presentacion.js"
 
 const MAX_AUDIO_SEG = 16
 const MAX_VIDEO_SEG = 16
@@ -332,6 +333,17 @@ async function reaccion(sock, msg, emoji) {
 export default async function saudio(sock, msg, { command = "saudio", usedPrefix = ".", senderNum, isOwner } = {}) {
   const chatId = msg?.key?.remoteJid
   if (!chatId) return
+
+  if (!isOwner) {
+    const estadoPres = estadoPresentacion(sock, msg, senderNum)
+    if (estadoPres !== "aprobado") {
+      await reaccion(sock, msg, "🚫")
+      return sock.sendMessage(chatId, {
+        text: avisoPresentacion(sock, msg, estadoPres, `${usedPrefix}${command}`),
+        mentions: [buildUserMentionJid(sock, msg)]
+      }, { quoted: msg })
+    }
+  }
 
   const modoAlterno = /^(saudio2|saudiob)$/i.test(command)
   const responder = (text) => sock.sendMessage(chatId, { text }, { quoted: msg })
