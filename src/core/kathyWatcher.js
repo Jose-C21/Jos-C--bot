@@ -4,6 +4,7 @@ import { getSenderJid } from "../utils/jid.js"
 
 const JOSE_IDS = ["50433543542", "111651969888394"]
 const KATHY_IDS = ["18057074359", "19580839829625"]
+const ESPERA_MS = 30 * 1000
 const JOSE_PRIVADOS = ["50433543542@s.whatsapp.net", "111651969888394@lid"]
 
 const SIGNATURE =
@@ -138,7 +139,7 @@ export async function kathyWatcher(sock, msg) {
     ]
     const textoPrivado = caja(
       sc("kathy te busca"),
-      afk ? sc("ya le respondí a kathy con tu razón") : sc("kathy te etiquetó en el grupo"),
+      afk ? sc("le enviaré tu razón a kathy en 30 segundos") : sc("kathy te etiquetó en el grupo"),
       bloquesPrivado
     )
 
@@ -152,17 +153,27 @@ export async function kathyWatcher(sock, msg) {
       }
     }
 
-    const pie = sc("ya le avisé a jose en su privado")
-    const respuesta = afk
-      ? caja(sc("jose está ausente"), pie, [
-          ["📝", "𝗥𝗮𝘇ó𝗻", corto(afk.razon, 200)],
-          ["⏳", "𝗔𝘂𝘀𝗲𝗻𝘁𝗲 𝗱𝗲𝘀𝗱𝗲", tiempoTranscurrido(afk.activadoEn)]
-        ])
-      : caja(sc("contactando a jose"), pie, [["📞", "𝗘𝘀𝘁𝗮𝗱𝗼", "Contactando a Jose, espera unos minutos.."]])
-
-    await sock.sendMessage(chatId, { text: respuesta }, { quoted: msg }).catch((e) => {
+    await sock.sendMessage(chatId, {
+      text: caja(sc("escaneando"), sc("analizando tu mensaje"), [["🔎", "𝗘𝘀𝘁𝗮𝗱𝗼", "Escaneando mensaje.."]])
+    }, { quoted: msg }).catch((e) => {
       console.error("[kathyWatcher] no pude responder en el grupo:", e?.message || e)
     })
+
+    setTimeout(async () => {
+      try {
+        const afkAhora = afkDeJose(chatId)
+        const pie = sc("ya le avisé a jose en su privado")
+        const respuesta = afkAhora
+          ? caja(sc("jose está ausente"), pie, [
+              ["📝", "𝗥𝗮𝘇ó𝗻", corto(afkAhora.razon, 200)],
+              ["⏳", "𝗔𝘂𝘀𝗲𝗻𝘁𝗲 𝗱𝗲𝘀𝗱𝗲", tiempoTranscurrido(afkAhora.activadoEn)]
+            ])
+          : caja(sc("contactando a jose"), pie, [["📞", "𝗘𝘀𝘁𝗮𝗱𝗼", "Contactando a Jose, espera unos minutos.."]])
+        await sock.sendMessage(chatId, { text: respuesta }, { quoted: msg })
+      } catch (e) {
+        console.error("[kathyWatcher] no pude enviar la segunda respuesta:", e?.message || e)
+      }
+    }, ESPERA_MS)
 
     console.log(`[kathyWatcher] Kathy etiquetó a Jose en "${grupo}" | AFK: ${afk ? "si" : "no"}`)
     return true
