@@ -18,7 +18,7 @@ import escanear from "../commands/escanear.js"
 
 import aprobar from "../commands/aprobar.js"
 import { presentacionWatcher } from "./presentacion.js"
-import metadatos from "../commands/metadatos.js"
+
 import sticker from "../commands/sticker.js"
 import play from "../commands/play.js"
 import resetsession from "../commands/resetsession.js"
@@ -100,7 +100,6 @@ const COMMANDS = {
   spotify,
   addlista,
   jokai,
-  metadatos, meta: metadatos,
   testaudiosticker,
   testestado,
   clima,
