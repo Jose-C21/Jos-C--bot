@@ -1,10 +1,4 @@
-// src/core/afkWatcher.js
-//
-// Se llama desde routeMessage() en router.js en CADA mensaje de grupo.
-// 1. Si el que escribe está AFK en ESTE grupo → quitar AFK y avisar que volvió.
-// 2. Si el mensaje menciona o responde a alguien AFK en ESTE grupo → avisar.
-//
-// El estado es POR GRUPO — el AFK de un grupo no afecta a otros grupos.
+
 
 import fs   from "fs"
 import path from "path"
@@ -15,6 +9,8 @@ const SIGNATURE =
 
 const DATA_DIR = path.join(process.cwd(), "data")
 const AFK_PATH = path.join(DATA_DIR, "afk.json")
+const JOSE_IDS = ["50433543542", "111651969888394"]
+const KATHY_IDS = ["18057074359", "19580839829625"]
 
 function readDB() {
   try {
@@ -206,6 +202,10 @@ export async function afkWatcher(sock, msg) {
     let handled = false
     const groupName = await getGroupName(sock, chatId)
 
+    const kathyEtiqueta =
+      KATHY_IDS.includes(jidToNumber(normSender)) &&
+      menciones.some(j => JOSE_IDS.includes(jidToNumber(normalizeJid(j))))
+
     for (const objetivoJid of objetivos) {
       const normObjetivo = normalizeJid(objetivoJid)
 
@@ -223,6 +223,8 @@ export async function afkWatcher(sock, msg) {
           dbCount[key].menciones = (dbCount[key].menciones || 0) + 1
           writeDB(dbCount)
         }
+
+        if (kathyEtiqueta && JOSE_IDS.includes(jidToNumber(normalizeJid(entry.jid)))) break
 
         // Solo enviar aviso si pasó el cooldown (no spamear)
         if (Date.now() - lastSent < 60_000) break
