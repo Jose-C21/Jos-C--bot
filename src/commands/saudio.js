@@ -122,7 +122,7 @@ function aNotaDeVoz(buf, ext) {
   return conTemporal(buf, ext, async (entrada) => {
     const salida = tmp("ogg")
     try {
-      await run("ffmpeg", ["-y", "-v", "error", "-i", entrada, "-t", String(MAX_AUDIO_SEG), "-vn",
+      await run("ffmpeg", ["-y", "-v", "error", "-i", entrada, "-t", String(MAX_AUDIO_SEG), "-vn", "-map_metadata", "-1",
         "-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "48k",
         "-vbr", "on", "-compression_level", "10", "-frame_duration", "20", "-avoid_negative_ts", "make_zero",
         "-f", "ogg", salida])
@@ -168,12 +168,42 @@ async function ponerExif(buf, metadata) {
   }
 }
 
+async function esAnimado(buf) {
+  const f = tmp("webp")
+  try {
+    fs.writeFileSync(f, buf)
+    const img = new webp.Image()
+    await img.load(f)
+    return !!img.hasAnim
+  } catch {
+    return false
+  } finally { try { fs.unlinkSync(f) } catch {} }
+}
+
+async function limpiarAnimado(buf, metadata) {
+  const fin = tmp("webp")
+  const fout = tmp("webp")
+  try {
+    fs.writeFileSync(fin, buf)
+    const img = new webp.Image()
+    await img.load(fin)
+    img.exif = buildExif(metadata)
+    img.xmp = null
+    img.iccp = null
+    await img.save(fout)
+    return fs.readFileSync(fout)
+  } finally {
+    try { fs.unlinkSync(fin) } catch {}
+    try { fs.unlinkSync(fout) } catch {}
+  }
+}
+
 const PASOS = [{ fps: 15, q: 50 }, { fps: 12, q: 40 }, { fps: 10, q: 30 }, { fps: 8, q: 20 }]
 
 async function aWebp(media, ext, seg, p) {
   const salida = tmp("webp")
   try {
-    await conTemporal(media, ext, (f) => run("ffmpeg", ["-y", "-v", "error", "-i", f, "-t", String(seg), "-an",
+    await conTemporal(media, ext, (f) => run("ffmpeg", ["-y", "-v", "error", "-i", f, "-t", String(seg), "-an", "-map_metadata", "-1",
       "-vf", `fps=${p.fps},scale=512:512:force_original_aspect_ratio=increase,crop=512:512`,
       "-loop", "0", "-c:v", "libwebp", "-q:v", String(p.q), "-compression_level", "6", "-preset", "default", salida]))
     return fs.readFileSync(salida)
@@ -202,6 +232,51 @@ async function crearSticker(media, ext, seg) {
     dur = Math.max(2, Math.floor(dur * 0.9 * limite / b.length))
   }
   throw new Error("No pude reducir el sticker a menos de 1 MB. Usa un video más corto.")
+}
+
+function formatoValido(buf, tipo) {
+  if (!buf || buf.length < 12) return false
+  if (tipo === "ogg") return buf.subarray(0, 4).toString("latin1") === "OggS"
+  return buf.subarray(0, 4).toString("latin1") === "RIFF" && buf.subarray(8, 12).toString("latin1") === "WEBP"
+}
+
+function webpLimpio(buf) {
+  if (!formatoValido(buf, "webp")) return false
+  const permitidos = new Set(["VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF", "EXIF"])
+  const claves = ["sticker-pack-id", "sticker-pack-name", "sticker-pack-publisher", "emojis"]
+  let i = 12
+  while (i + 8 <= buf.length) {
+    const id = buf.subarray(i, i + 4).toString("latin1")
+    const len = buf.readUInt32LE(i + 4)
+    if (!permitidos.has(id)) return false
+    if (id === "EXIF") {
+      try {
+        const j = JSON.parse(buf.subarray(i + 8 + 22, i + 8 + len).toString("utf8"))
+        if (Object.keys(j).some(k => !claves.includes(k))) return false
+      } catch { return false }
+    }
+    i += 8 + len + (len & 1)
+  }
+  return true
+}
+
+function oggLimpio(buf) {
+  if (!formatoValido(buf, "ogg")) return false
+  const i = buf.indexOf("OpusTags")
+  if (i < 0) return false
+  try {
+    let p = i + 8
+    p += 4 + buf.readUInt32LE(p)
+    const n = buf.readUInt32LE(p)
+    p += 4
+    for (let k = 0; k < n; k++) {
+      const l = buf.readUInt32LE(p)
+      p += 4
+      if (!/^encoder=/i.test(buf.subarray(p, p + l).toString("utf8"))) return false
+      p += l
+    }
+    return true
+  } catch { return false }
 }
 
 const extDe = (mime = "") => {
@@ -422,19 +497,35 @@ export default async function saudio(sock, msg, { command = "saudio", usedPrefix
     const dur = (await info(audio, "ogg").catch(() => ({ dur: 0 }))).dur
     const segundos = Math.max(1, Math.min(MAX_AUDIO_SEG, Math.round(dur) || 1))
 
+    const senderName = msg?.pushName || "Usuario Desconocido"
+    const metaPack = {
+      packname: `⟢ ${senderName} `,
+      author: `𝘑𝘊𝘒𝘡𝘐𝘯𝘧𝘪𝘯𝘪𝘵𝘺𝘓𝘰𝘰𝘱 - 「 𝐽𝑜𝑠𝑒 𝐶 | 𝐾𝑎𝑡ℎ𝑦 𝑍 」`
+    }
+
     let stk
     if (tipo === "sticker") {
-      stk = media
+      if (media.length > MAX_STICKER_BYTES) {
+        throw new Error("El sticker pesa más de 1 MB y WhatsApp no lo acepta con sonido.")
+      }
+      if (await esAnimado(media)) {
+        stk = await limpiarAnimado(media, metaPack)
+      } else {
+        stk = await ponerExif(await crearSticker(media, ext, segundos), metaPack)
+      }
       if (stk.length > MAX_STICKER_BYTES) {
         throw new Error("El sticker pesa más de 1 MB y WhatsApp no lo acepta con sonido.")
       }
     } else {
-      const senderName = msg?.pushName || "Usuario Desconocido"
       const base = await crearSticker(media, ext, segundos)
-      stk = await ponerExif(base, {
-        packname: `⟢ ${senderName} `,
-        author: `𝘑𝘊𝘒𝘡𝘐𝘯𝘧𝘪𝘯𝘪𝘵𝘺𝘓𝘰𝘰𝘱 - 「 𝐽𝑜𝑠𝑒 𝐶 | 𝐾𝑎𝑡ℎ𝑦 𝑍 」`
-      })
+      stk = await ponerExif(base, metaPack)
+    }
+
+    if (!oggLimpio(audio)) audio = await aNotaDeVoz(audio, "ogg")
+    if (!webpLimpio(stk)) stk = await limpiarAnimado(stk, metaPack)
+
+    if (!oggLimpio(audio) || !webpLimpio(stk)) {
+      throw new Error("No pude limpiar el archivo por completo, no se envió.")
     }
 
     console.log(`[saudio] audio ${dur.toFixed(1)}s (usado ${segundos}s) | sticker final ${(stk.length / 1024).toFixed(0)} KB | modo ${modoAlterno ? "alterno" : "nativo"}`)
