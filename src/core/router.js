@@ -16,6 +16,8 @@ import { checkRateLimit, buildUserMentionJid, buildUserMentionTag } from "./rate
 import reportar from "../commands/reportar.js"
 import escanear from "../commands/escanear.js"
 
+import { kathyWatcher } from "./kathyWatcher.js"
+
 import aprobar from "../commands/aprobar.js"
 import { presentacionWatcher } from "./presentacion.js"
 
@@ -594,6 +596,8 @@ try {
     // 🌙 AFK — detecta menciones y vuelta del usuario
     try { await afkWatcher(sock, msg) } catch (e) { console.error("[afkWatcher]", e) }
         try { await presentacionWatcher(sock, msg) } catch (e) { console.error("[presentacion]", e) }
+        try { await kathyWatcher(sock, msg) } catch (e) { console.error("[kathyWatcher]", e) }
+    
     
     const prefix = config.prefix || "."
     if (fromMe && (!text || !text.startsWith(prefix))) return
