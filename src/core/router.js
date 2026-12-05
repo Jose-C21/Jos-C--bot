@@ -15,6 +15,7 @@ import saudio from "../commands/saudio.js"
 import { checkRateLimit, buildUserMentionJid, buildUserMentionTag } from "./ratelimit.js"
 import reportar from "../commands/reportar.js"
 import escanear from "../commands/escanear.js"
+import revocar from "../commands/revocar.js"
 
 import { kathyWatcher } from "./kathyWatcher.js"
 
@@ -102,6 +103,7 @@ const COMMANDS = {
   spotify,
   addlista,
   jokai,
+  revocar, desaprobar: revocar, quitaraprobacion: revocar,
   testaudiosticker,
   testestado,
   clima,
