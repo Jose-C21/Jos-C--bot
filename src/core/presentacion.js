@@ -47,6 +47,8 @@ function buscar(claves) {
   return null
 }
 
+export const buscarPorClaves = (claves) => buscar(claves)
+
 export function buscarPorMensaje(id) {
   const d = cargar()
   const k = d.mensajes[id]
