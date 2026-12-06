@@ -3,7 +3,10 @@ import path from "path"
 import { getSenderJid } from "../utils/jid.js"
 
 const JOSE_IDS = ["50433543542", "111651969888394"]
-const KATHY_IDS = ["18057074359", "19580839829625"]
+const PERSONAS = [
+  { nombre: "Kathy", ids: ["18057074359", "19580839829625"] },
+  { nombre: "Liam", ids: ["50431864641", "12370160128176"] }
+]
 const ESPERA_MS = 30 * 1000
 const JOSE_PRIVADOS = ["50433543542@s.whatsapp.net", "111651969888394@lid"]
 
@@ -110,7 +113,8 @@ export async function kathyWatcher(sock, msg) {
     let decodificado = crudo
     try { if (sock?.decodeJid) decodificado = sock.decodeJid(crudo) } catch {}
     const ids = [crudo, decodificado, msg.key?.participantAlt].map(digitos).filter(Boolean)
-    if (!ids.some((d) => KATHY_IDS.includes(d))) return false
+    const persona = PERSONAS.find((p) => ids.some((d) => p.ids.includes(d)))
+    if (!persona) return false
 
     const { menciones, texto, tipo } = leer(msg)
     if (!menciones.some((j) => JOSE_IDS.includes(digitos(j)))) return false
@@ -127,7 +131,11 @@ export async function kathyWatcher(sock, msg) {
     const grupo = await nombreGrupo(sock, chatId)
 
     const limpio = corto(
-      texto.replace(/@(\d{6,})/g, (_, d) => (JOSE_IDS.includes(d) ? "@Jose" : KATHY_IDS.includes(d) ? "@Kathy" : `@${d}`)),
+      texto.replace(/@(\d{6,})/g, (_, d) => {
+        if (JOSE_IDS.includes(d)) return "@Jose"
+        const otra = PERSONAS.find((p) => p.ids.includes(d))
+        return otra ? `@${otra.nombre}` : `@${d}`
+      }),
       300
     )
     const cuerpo = `${tipo}${tipo && limpio ? " · " : ""}${limpio ? `"${limpio}"` : ""}` || "(sin texto)"
@@ -138,8 +146,8 @@ export async function kathyWatcher(sock, msg) {
       afk ? ["🌙", "𝗧𝘂 𝗔𝗙𝗞", corto(afk.razon, 200)] : ["🕐", "𝗛𝗼𝗿𝗮", horaActual()]
     ]
     const textoPrivado = caja(
-      sc("kathy te busca"),
-      afk ? sc("le enviaré tu razón a kathy en 30 segundos") : sc("kathy te etiquetó en el grupo"),
+      sc(`${persona.nombre} te busca`),
+      afk ? sc(`le enviaré tu razón a ${persona.nombre} en 30 segundos`) : sc(`${persona.nombre} te etiquetó en el grupo`),
       bloquesPrivado
     )
 
@@ -175,7 +183,7 @@ export async function kathyWatcher(sock, msg) {
       }
     }, ESPERA_MS)
 
-    console.log(`[kathyWatcher] Kathy etiquetó a Jose en "${grupo}" | AFK: ${afk ? "si" : "no"}`)
+    console.log(`[kathyWatcher] ${persona.nombre} etiquetó a Jose en "${grupo}" | AFK: ${afk ? "si" : "no"}`)
     return true
   } catch (e) {
     console.error("[kathyWatcher] ERROR:", e)
