@@ -2,7 +2,7 @@
 import dotenv from "dotenv"
 
 dotenv.config()
-console.log(process.env.GROQ_API_KEY)
+
 
 
 import fs from "fs"
@@ -61,6 +61,12 @@ function logTmpStatus() {
 }
 
 logTmpStatus()
+
+const info = console.info.bind(console)
+console.info = (...a) => {
+  if (typeof a[0] === "string" && /^(Closing|Opening|Removing old closed) session/.test(a[0])) return
+  info(...a)
+}
 
 
 process.on("uncaughtException", (err) => {
