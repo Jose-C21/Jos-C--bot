@@ -93,7 +93,10 @@ function run(cmd, args) {
     p.on("close", code =>
       code === 0
         ? resolve()
-        : reject(new Error(err.split("\n").filter(Boolean).slice(-2).join(" ") || `${cmd} salió con código ${code}`))
+        : reject(Object.assign(
+            new Error(err.split("\n").filter(Boolean).slice(-2).join(" ") || `${cmd} salió con código ${code}`),
+            { detalle: err.split("\n").filter(Boolean).slice(-12).join("\n") }
+          ))
     )
   })
 }
@@ -168,7 +171,45 @@ async function ponerExif(buf, metadata) {
   }
 }
 
+function chunksWebp(buf) {
+  const lista = []
+  if (!formatoValido(buf, "webp")) return lista
+  let i = 12
+  while (i + 8 <= buf.length) {
+    const id = buf.subarray(i, i + 4).toString("latin1")
+    const len = buf.readUInt32LE(i + 4)
+    if (i + 8 + len > buf.length) break
+    lista.push({ id, datos: buf.subarray(i + 8, i + 8 + len) })
+    i += 8 + len + (len & 1)
+  }
+  return lista
+}
+
+function limpiarManual(buf, metadata) {
+  const cs = chunksWebp(buf)
+  const vp8x = cs.find((c) => c.id === "VP8X")
+  if (!vp8x || vp8x.datos.length < 10) throw new Error("webp sin cabecera extendida")
+  const cabecera = Buffer.from(vp8x.datos)
+  cabecera[0] = (cabecera[0] & 0x12) | 0x08
+  const partes = [{ id: "VP8X", datos: cabecera }]
+  for (const c of cs) if (["ANIM", "ANMF", "ALPH", "VP8 ", "VP8L"].includes(c.id)) partes.push(c)
+  partes.push({ id: "EXIF", datos: buildExif(metadata) })
+  const cuerpo = Buffer.concat(partes.map((c) => {
+    const h = Buffer.alloc(8)
+    h.write(c.id, 0, "latin1")
+    h.writeUInt32LE(c.datos.length, 4)
+    return Buffer.concat([h, c.datos, Buffer.alloc(c.datos.length & 1)])
+  }))
+  const riff = Buffer.alloc(12)
+  riff.write("RIFF", 0, "latin1")
+  riff.writeUInt32LE(4 + cuerpo.length, 4)
+  riff.write("WEBP", 8, "latin1")
+  return Buffer.concat([riff, cuerpo])
+}
+
 async function esAnimado(buf) {
+  if (!formatoValido(buf, "webp")) return false
+  if (chunksWebp(buf).some((c) => c.id === "ANMF" || c.id === "ANIM")) return true
   const f = tmp("webp")
   try {
     fs.writeFileSync(f, buf)
@@ -181,6 +222,15 @@ async function esAnimado(buf) {
 }
 
 async function limpiarAnimado(buf, metadata) {
+  try {
+    return await limpiarConMux(buf, metadata)
+  } catch (e) {
+    console.error("[saudio] webpmux no pudo, limpio a mano:", e?.message || e)
+    return limpiarManual(buf, metadata)
+  }
+}
+
+async function limpiarConMux(buf, metadata) {
   const fin = tmp("webp")
   const fout = tmp("webp")
   try {
@@ -201,13 +251,23 @@ async function limpiarAnimado(buf, metadata) {
 const PASOS = [{ fps: 15, q: 50 }, { fps: 12, q: 40 }, { fps: 10, q: 30 }, { fps: 8, q: 20 }]
 
 async function aWebp(media, ext, seg, p) {
-  const salida = tmp("webp")
-  try {
-    await conTemporal(media, ext, (f) => run("ffmpeg", ["-y", "-v", "error", "-i", f, "-t", String(seg), "-an", "-map_metadata", "-1",
-      "-vf", `fps=${p.fps},scale=512:512:force_original_aspect_ratio=increase,crop=512:512`,
-      "-loop", "0", "-c:v", "libwebp", "-q:v", String(p.q), "-compression_level", "6", "-preset", "default", salida]))
-    return fs.readFileSync(salida)
-  } finally { try { fs.unlinkSync(salida) } catch {} }
+  const filtros = [
+    `fps=${p.fps},scale=512:512:force_original_aspect_ratio=increase,crop=512:512`,
+    `scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=yuva420p`
+  ]
+  let ultimo = null
+  for (const vf of filtros) {
+    const salida = tmp("webp")
+    try {
+      await conTemporal(media, ext, (f) => run("ffmpeg", ["-y", "-v", "error", "-i", f, "-t", String(seg), "-an", "-map_metadata", "-1",
+        "-vf", vf,
+        "-loop", "0", "-c:v", "libwebp", "-q:v", String(p.q), "-compression_level", "6", "-preset", "default", salida]))
+      return fs.readFileSync(salida)
+    } catch (e) {
+      ultimo = e
+    } finally { try { fs.unlinkSync(salida) } catch {} }
+  }
+  throw ultimo
 }
 
 async function crearSticker(media, ext, seg) {
@@ -504,7 +564,7 @@ export default async function saudio(sock, msg, { command = "saudio", usedPrefix
     }
 
     let stk
-    if (tipo === "sticker") {
+    if (tipo === "sticker" || (await esAnimado(media))) {
       if (media.length > MAX_STICKER_BYTES) {
         throw new Error("El sticker pesa más de 1 MB y WhatsApp no lo acepta con sonido.")
       }
@@ -548,8 +608,12 @@ export default async function saudio(sock, msg, { command = "saudio", usedPrefix
 
     await reaccion(sock, msg, "✅")
   } catch (e) {
-    console.error("[saudio]", e)
+    console.error("[saudio]", e, e?.detalle || "")
     await reaccion(sock, msg, "❌")
-    await responder(`*❌ No pude hacerlo.*\n> ${e?.message || "Error desconocido"}`)
+    const crudo = String(e?.message || "")
+    const amable = /ffmpeg|libwebp|vost|vist|Nothing was written|Invalid argument|Decode error|Error while/i.test(crudo)
+      ? "No pude convertir ese archivo. Prueba con otro video, imagen o sticker."
+      : crudo || "Error desconocido"
+    await responder(`*❌ No pude hacerlo.*\n> ${amable}`)
   }
 }
