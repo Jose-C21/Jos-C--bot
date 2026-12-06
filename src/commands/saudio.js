@@ -112,11 +112,12 @@ function info(buf, ext) {
     const p = spawn("ffmpeg", ["-hide_banner", "-i", f], { stdio: ["ignore", "ignore", "pipe"] })
     let err = ""
     p.stderr.on("data", d => (err += d))
-    p.on("error", () => resolve({ dur: 0, tieneAudio: false }))
+    p.on("error", () => resolve({ dur: 0, tieneAudio: false, video: "" }))
     p.on("close", () => {
       const m = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
       const dur = m ? (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]) : 0
-      resolve({ dur, tieneAudio: /Stream #[^\n]*Audio:/.test(err) })
+      const v = err.match(/Stream #[^\n]*Video:[^\n]*/)
+      resolve({ dur, tieneAudio: /Stream #[^\n]*Audio:/.test(err), video: v ? v[0] : "" })
     })
   }))
 }
@@ -250,22 +251,56 @@ async function limpiarConMux(buf, metadata) {
 
 const PASOS = [{ fps: 15, q: 50 }, { fps: 12, q: 40 }, { fps: 10, q: 30 }, { fps: 8, q: 20 }]
 
-async function aWebp(media, ext, seg, p) {
-  const filtros = [
-    `fps=${p.fps},scale=512:512:force_original_aspect_ratio=increase,crop=512:512`,
-    `scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=yuva420p`
-  ]
-  let ultimo = null
-  for (const vf of filtros) {
-    const salida = tmp("webp")
+async function convertir(buf, ext, seg, p, pre, vf) {
+  const salida = tmp("webp")
+  try {
+    await conTemporal(buf, ext, (f) => run("ffmpeg", ["-y", "-v", "error", ...pre, "-i", f, "-t", String(seg), "-an", "-map_metadata", "-1",
+      "-vf", vf,
+      "-loop", "0", "-c:v", "libwebp", "-q:v", String(p.q), "-compression_level", "6", "-preset", "default", salida]))
+    return fs.readFileSync(salida)
+  } finally { try { fs.unlinkSync(salida) } catch {} }
+}
+
+async function normalizarVideo(media, ext) {
+  for (const bsf of ["h264_metadata", "hevc_metadata"]) {
+    const salida = tmp("mp4")
     try {
-      await conTemporal(media, ext, (f) => run("ffmpeg", ["-y", "-v", "error", "-i", f, "-t", String(seg), "-an", "-map_metadata", "-1",
-        "-vf", vf,
-        "-loop", "0", "-c:v", "libwebp", "-q:v", String(p.q), "-compression_level", "6", "-preset", "default", salida]))
+      await conTemporal(media, ext, (f) => run("ffmpeg", ["-y", "-v", "error", "-i", f, "-an", "-c:v", "copy",
+        "-bsf:v", `${bsf}=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1`, salida]))
       return fs.readFileSync(salida)
-    } catch (e) {
-      ultimo = e
+    } catch {
     } finally { try { fs.unlinkSync(salida) } catch {} }
+  }
+  return null
+}
+
+const ganadoras = new WeakMap()
+
+async function aWebp(media, ext, seg, p) {
+  const vf1 = `fps=${p.fps},scale=512:512:force_original_aspect_ratio=increase,crop=512:512`
+  const vf2 = `scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=yuva420p`
+
+  const g = ganadoras.get(media)
+  if (g) return await convertir(g.fuente, g.ext, seg, p, g.pre, g.vf)
+
+  const intentos = [[[], vf1], [["-reinit_filter", "0"], vf1], [["-reinit_filter", "0"], vf2]]
+  let ultimo = null
+  for (const [pre, vf] of intentos) {
+    try {
+      const out = await convertir(media, ext, seg, p, pre, vf)
+      ganadoras.set(media, { fuente: media, ext, pre, vf })
+      return out
+    } catch (e) { ultimo = e }
+  }
+
+  const limpio = ext === "mp4" || ext === "bin" ? await normalizarVideo(media, ext) : null
+  if (limpio) {
+    const pre = ["-reinit_filter", "0"]
+    try {
+      const out = await convertir(limpio, "mp4", seg, p, pre, vf1)
+      ganadoras.set(media, { fuente: limpio, ext: "mp4", pre, vf: vf1 })
+      return out
+    } catch (e) { ultimo = e }
   }
   throw ultimo
 }
@@ -537,6 +572,7 @@ export default async function saudio(sock, msg, { command = "saudio", usedPrefix
       const inf = await info(media, ext)
       const limiteReal = MAX_VIDEO_SEG + MAX_VIDEO_TOLERANCE
       console.log(`[saudio] video original ${inf.dur.toFixed(1)}s (límite ${limiteReal.toFixed(1)}s) | audio: ${inf.tieneAudio ? "si" : "no"}`)
+      console.log(`[saudio] ${inf.video}`)
       if (inf.dur > limiteReal) {
         throw new Error(`El video dura ${inf.dur.toFixed(1)} s. Usa uno de ${MAX_VIDEO_SEG} s o menos.`)
       }
