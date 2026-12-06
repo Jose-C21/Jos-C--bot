@@ -2,7 +2,7 @@ import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
   Browsers,
-  fetchLatestBaileysVersion
+  fetchLatestWaWebVersion
 } from "baileys"
 import qrcode from "qrcode-terminal"
 import { logger } from "../utils/logger.js"
@@ -196,10 +196,10 @@ export async function startSock(onMessage) {
   }
 
  
-  let waVersion = undefined
+  let waVersion = [2, 3000, 1056491763]
   try {
-    const v = await fetchLatestBaileysVersion()
-    waVersion = v?.version
+    const v = await fetchLatestWaWebVersion()
+    if (Array.isArray(v?.version)) waVersion = v.version
   } catch {}
 
   const sock = makeWASocket({
