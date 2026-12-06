@@ -10,7 +10,7 @@ const SIGNATURE =
 const DATA_DIR = path.join(process.cwd(), "data")
 const AFK_PATH = path.join(DATA_DIR, "afk.json")
 const JOSE_IDS = ["50433543542", "111651969888394"]
-const KATHY_IDS = ["18057074359", "19580839829625"]
+const KATHY_IDS = ["18057074359", "19580839829625", "50431864641", "12370160128176"]
 
 function readDB() {
   try {
