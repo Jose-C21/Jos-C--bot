@@ -7,7 +7,7 @@ const PERSONAS = [
   { nombre: "Kathy", ids: ["18057074359", "19580839829625"] },
   { nombre: "Liam", ids: ["50431864641", "12370160128176"] }
 ]
-const ESPERA_MS = 30 * 1000
+const ESPERA_MS = 2 * 1000
 const JOSE_PRIVADOS = ["50433543542@s.whatsapp.net", "111651969888394@lid"]
 
 const SIGNATURE =
@@ -147,7 +147,7 @@ export async function kathyWatcher(sock, msg) {
     ]
     const textoPrivado = caja(
       sc(`${persona.nombre} te busca`),
-      afk ? sc(`le enviaré tu razón a ${persona.nombre} en 30 segundos`) : sc(`${persona.nombre} te etiquetó en el grupo`),
+      afk ? sc(`le enviaré tu razón a ${persona.nombre} en ${Math.round(ESPERA_MS / 1000)} segundos`) : sc(`${persona.nombre} te etiquetó en el grupo`),
       bloquesPrivado
     )
 
