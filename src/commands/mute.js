@@ -4,6 +4,74 @@ import path from "path"
 import config from "../config.js"
 import { getSenderJid, jidToNumber } from "../utils/jid.js"
 
+const MUTE_LIMITE = 15
+const MUTE_AVISO_1 = 8
+const MUTE_AVISO_2 = 13
+
+const MUTE_SIG =
+  "\n\n⟣ ©️ 𝓬𝓸𝓹𝔂𝓻𝓲𝓰𝓱𝓽|𝘑𝘊𝘒𝘡𝘐𝘯𝘧𝘪𝘯𝘪𝘵𝘺𝘓𝘰𝘰𝘱\n> ⟣ 𝗖𝗿𝗲𝗮𝘁𝗼𝗿𝘀 & 𝗗𝗲𝘃: 𝐽𝑜𝑠𝑒 𝐶 - 𝐾𝑎𝑡ℎ𝑦 𝑍"
+
+const MUTE_LN = "┄┄┄┄┄┄┄┄┄┄┄┄┄"
+
+const MUTE_SC = {
+  a: "ᴀ", b: "ʙ", c: "ᴄ", d: "ᴅ", e: "ᴇ", f: "ꜰ", g: "ɢ", h: "ʜ", i: "ɪ",
+  j: "ᴊ", k: "ᴋ", l: "ʟ", m: "ᴍ", n: "ɴ", o: "ᴏ", p: "ᴘ", q: "ǫ", r: "ʀ",
+  s: "s", t: "ᴛ", u: "ᴜ", v: "ᴠ", w: "ᴡ", x: "x", y: "ʏ", z: "ᴢ",
+  á: "á", é: "é", í: "í", ó: "ó", ú: "ú", ñ: "ñ"
+}
+
+const muteSc = (t = "") =>
+  String(t).toLowerCase().split("").map((ch) => MUTE_SC[ch] || ch).join("")
+
+const muteCaja = (titulo, pie, bloques) =>
+  `> ⟢ ${titulo} ⟣\n${MUTE_LN}\n` +
+  bloques.map(([ico, tit, val]) => `╭ ${ico} ${muteSc(tit)}\n╰▸ ${val}`).join("\n\n") +
+  `\n${MUTE_LN}\n> ${muteSc(pie)}${MUTE_SIG}`
+
+const muteBarra = (n, total = MUTE_LIMITE) => {
+  const llenos = Math.max(0, Math.min(total, n))
+  return `${"▰".repeat(llenos)}${"▱".repeat(total - llenos)} ${llenos}/${total}`
+}
+
+const muteTag = (num) => `@${String(num)}`
+
+const avisoMute = (usuario, por) =>
+  muteCaja("𝗠𝗨𝗧𝗘 𝗔𝗖𝗧𝗜𝗩𝗔𝗗𝗢", "sus mensajes serán eliminados", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "acción de", muteTag(por)],
+    ["📊", "advertencias", muteBarra(0)]
+  ])
+
+const avisoYaMuteado = (usuario, por) =>
+  muteCaja("𝗬𝗔 𝗘𝗦𝗧𝗔́ 𝗠𝗨𝗧𝗘𝗔𝗗𝗢", "no hace falta repetir el mute", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "solicitado por", muteTag(por)]
+  ])
+
+const avisoProtegido = (usuario, por, rol, accion = "mutear") =>
+  muteCaja("𝗨𝗦𝗨𝗔𝗥𝗜𝗢 𝗣𝗥𝗢𝗧𝗘𝗚𝗜𝗗𝗢", `no puedes ${accion} a un ${rol}`, [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "solicitado por", muteTag(por)]
+  ])
+
+const avisoSinObjetivo = (por, accion = "mutear") =>
+  muteCaja("𝗙𝗔𝗟𝗧𝗔 𝗨𝗡 𝗨𝗦𝗨𝗔𝗥𝗜𝗢", `no se pudo ${accion}`, [
+    ["👮", "solicitado por", muteTag(por)],
+    ["💡", "cómo usarlo", `responde al mensaje o menciona al usuario que quieres ${accion}`]
+  ])
+
+const avisoSoloAdmins = (por) =>
+  muteCaja("𝗦𝗜𝗡 𝗣𝗘𝗥𝗠𝗜𝗦𝗢", "solo admins u owner", [
+    ["👮", "solicitado por", muteTag(por)],
+    ["🔒", "requisito", "ser admin del grupo u owner"]
+  ])
+
+const avisoSoloGrupos = () =>
+  muteCaja("𝗦𝗢𝗟𝗢 𝗚𝗥𝗨𝗣𝗢𝗦", "usa este comando dentro de un grupo", [
+    ["🚫", "restricción", "este comando no funciona en privado"]
+  ])
+
+
 const MUTE_PATH = path.join(process.cwd(), "data", "mute.json")
 
 function ensureDB() {
@@ -46,7 +114,7 @@ export default async function mute(sock, msg, { isOwner }) {
 
   const isGroup = String(chatId).endsWith("@g.us")
   if (!isGroup) {
-    await sock.sendMessage(chatId, { text: "❌ Este comando solo puede usarse en grupos." }, { quoted: msg })
+    await sock.sendMessage(chatId, { text: avisoSoloGrupos() }, { quoted: msg })
     return
   }
 
@@ -59,7 +127,7 @@ export default async function mute(sock, msg, { isOwner }) {
   // target
   const targetJid = getTargetFromMessage(msg)
   if (!targetJid) {
-    await sock.sendMessage(chatId, { text: "⚠️ Responde al mensaje o menciona al usuario que quieres mutear." }, { quoted: msg })
+    await sock.sendMessage(chatId, { text: avisoSinObjetivo(senderNum), mentions: [senderJid] }, { quoted: msg })
     return
   }
 
@@ -70,7 +138,7 @@ export default async function mute(sock, msg, { isOwner }) {
 
   // ✅ PROTECCIÓN: no mutear owners (nadie)
   if (isOwnerNumber(targetNum)) {
-    await sock.sendMessage(chatId, { text: "⛔ No puedes mutear a un *owner*." }, { quoted: msg })
+    await sock.sendMessage(chatId, { text: avisoProtegido(targetNum, senderNum, "owner"), mentions: [decodedTarget, senderJid] }, { quoted: msg })
     return
   }
 
@@ -87,7 +155,7 @@ export default async function mute(sock, msg, { isOwner }) {
 
   // Si no es owner, debe ser admin para usar mute
   if (!isOwner && !senderIsAdmin) {
-    await sock.sendMessage(chatId, { text: "❌ Solo *admins* o *owner* pueden usar este comando." }, { quoted: msg })
+    await sock.sendMessage(chatId, { text: avisoSoloAdmins(senderNum), mentions: [senderJid] }, { quoted: msg })
     return
   }
 
@@ -100,7 +168,7 @@ export default async function mute(sock, msg, { isOwner }) {
 
   // ✅ Admin NO puede mutear admins
   if (targetIsAdmin && !isOwner) {
-    await sock.sendMessage(chatId, { text: "⛔ No puedes mutear a otro *admin*." }, { quoted: msg })
+    await sock.sendMessage(chatId, { text: avisoProtegido(targetNum, senderNum, "admin"), mentions: [decodedTarget, senderJid] }, { quoted: msg })
     return
   }
 
@@ -119,10 +187,10 @@ export default async function mute(sock, msg, { isOwner }) {
     const mentionJid = decodedTarget || targetJid
 
     await sock.sendMessage(chatId, {
-      text: `> 🔇 Usuario @${keyNum} ha sido *muteado*.`,
-      mentions: [mentionJid]
+      text: avisoMute(keyNum, senderNum),
+      mentions: [mentionJid, senderJid]
     }, { quoted: msg })
   } else {
-    await sock.sendMessage(chatId, { text: "⚠️ Este usuario ya está muteado." }, { quoted: msg })
+    await sock.sendMessage(chatId, { text: avisoYaMuteado(keyNum, senderNum), mentions: [decodedTarget || targetJid, senderJid] }, { quoted: msg })
   }
 }
