@@ -85,6 +85,109 @@ import debugview from "../commands/debugview.js"
 import sumar from "../commands/sumar.js"
 import detectarSticker from "../commands/detectarSticker.js"
 
+const MUTE_LIMITE = 15
+const MUTE_AVISO_1 = 8
+const MUTE_AVISO_2 = 13
+
+const MUTE_SIG =
+  "\n\n⟣ ©️ 𝓬𝓸𝓹𝔂𝓻𝓲𝓰𝓱𝓽|𝘑𝘊𝘒𝘡𝘐𝘯𝘧𝘪𝘯𝘪𝘵𝘺𝘓𝘰𝘰𝘱\n> ⟣ 𝗖𝗿𝗲𝗮𝘁𝗼𝗿𝘀 & 𝗗𝗲𝘃: 𝐽𝑜𝑠𝑒 𝐶 - 𝐾𝑎𝑡ℎ𝑦 𝑍"
+
+const MUTE_LN = "┄┄┄┄┄┄┄┄┄┄┄┄┄"
+
+const MUTE_SC = {
+  a: "ᴀ", b: "ʙ", c: "ᴄ", d: "ᴅ", e: "ᴇ", f: "ꜰ", g: "ɢ", h: "ʜ", i: "ɪ",
+  j: "ᴊ", k: "ᴋ", l: "ʟ", m: "ᴍ", n: "ɴ", o: "ᴏ", p: "ᴘ", q: "ǫ", r: "ʀ",
+  s: "s", t: "ᴛ", u: "ᴜ", v: "ᴠ", w: "ᴡ", x: "x", y: "ʏ", z: "ᴢ",
+  á: "á", é: "é", í: "í", ó: "ó", ú: "ú", ñ: "ñ"
+}
+
+const muteSc = (t = "") =>
+  String(t).toLowerCase().split("").map((ch) => MUTE_SC[ch] || ch).join("")
+
+const muteCaja = (titulo, pie, bloques) =>
+  `> ⟢ ${titulo} ⟣\n${MUTE_LN}\n` +
+  bloques.map(([ico, tit, val]) => `╭ ${ico} ${muteSc(tit)}\n╰▸ ${val}`).join("\n\n") +
+  `\n${MUTE_LN}\n> ${muteSc(pie)}${MUTE_SIG}`
+
+const muteBarra = (n, total = MUTE_LIMITE) => {
+  const llenos = Math.max(0, Math.min(total, n))
+  return `${"▰".repeat(llenos)}${"▱".repeat(total - llenos)} ${llenos}/${total}`
+}
+
+const muteTag = (num) => `@${String(num)}`
+
+const avisoMute = (usuario, por) =>
+  muteCaja("𝗠𝗨𝗧𝗘 𝗔𝗖𝗧𝗜𝗩𝗔𝗗𝗢", "sus mensajes serán eliminados", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "acción de", muteTag(por)],
+    ["📊", "advertencias", muteBarra(0)]
+  ])
+
+const avisoUnmute = (usuario, por) =>
+  muteCaja("𝗨𝗡𝗠𝗨𝗧𝗘 𝗔𝗖𝗧𝗜𝗩𝗔𝗗𝗢", "ya puede escribir con normalidad", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "acción de", muteTag(por)]
+  ])
+
+const avisoYaMuteado = (usuario, por) =>
+  muteCaja("𝗬𝗔 𝗘𝗦𝗧𝗔́ 𝗠𝗨𝗧𝗘𝗔𝗗𝗢", "no hace falta repetir el mute", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "solicitado por", muteTag(por)]
+  ])
+
+const avisoNoMuteado = (usuario, por) =>
+  muteCaja("𝗡𝗢 𝗘𝗦𝗧𝗔́ 𝗠𝗨𝗧𝗘𝗔𝗗𝗢", "no hay nada que desmutear", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "solicitado por", muteTag(por)]
+  ])
+
+const avisoProtegido = (usuario, por, rol, accion = "mutear") =>
+  muteCaja("𝗨𝗦𝗨𝗔𝗥𝗜𝗢 𝗣𝗥𝗢𝗧𝗘𝗚𝗜𝗗𝗢", `no puedes ${accion} a un ${rol}`, [
+    ["👤", "usuario", muteTag(usuario)],
+    ["👮", "solicitado por", muteTag(por)]
+  ])
+
+const avisoSinObjetivo = (por, accion = "mutear") =>
+  muteCaja("𝗙𝗔𝗟𝗧𝗔 𝗨𝗡 𝗨𝗦𝗨𝗔𝗥𝗜𝗢", `no se pudo ${accion}`, [
+    ["👮", "solicitado por", muteTag(por)],
+    ["💡", "cómo usarlo", `responde al mensaje o menciona al usuario que quieres ${accion}`]
+  ])
+
+const avisoAdvertencia = (usuario, count) => {
+  const faltan = Math.max(0, MUTE_LIMITE - count)
+  return muteCaja("𝗔𝗗𝗩𝗘𝗥𝗧𝗘𝗡𝗖𝗜𝗔 𝗗𝗘 𝗠𝗨𝗧𝗘", "deja de escribir para evitar la expulsión", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["⚠️", "estado", "estás muteado, tus mensajes se eliminan"],
+    ["📊", "progreso", muteBarra(count)],
+    ["⏳", "restantes", `${faltan} mensajes antes de ser eliminado`]
+  ])
+}
+
+const avisoLimite = (usuario, count) => {
+  const faltan = Math.max(0, MUTE_LIMITE - count)
+  return muteCaja("𝗨́𝗟𝗧𝗜𝗠𝗔 𝗔𝗗𝗩𝗘𝗥𝗧𝗘𝗡𝗖𝗜𝗔", "el siguiente mensaje te acerca a la expulsión", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["⛔", "estado", "estás al límite"],
+    ["📊", "progreso", muteBarra(count)],
+    ["⏳", "restantes", `solo ${faltan} mensajes antes de ser eliminado`]
+  ])
+}
+
+const avisoEliminado = (usuario) =>
+  muteCaja("𝗨𝗦𝗨𝗔𝗥𝗜𝗢 𝗘𝗟𝗜𝗠𝗜𝗡𝗔𝗗𝗢", "límite de mute alcanzado", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["❌", "motivo", `ignoró el mute (${MUTE_LIMITE} mensajes)`],
+    ["📊", "progreso", muteBarra(MUTE_LIMITE)]
+  ])
+
+const avisoAdminMuteado = (usuario) =>
+  muteCaja("𝗟𝗜́𝗠𝗜𝗧𝗘 𝗔𝗟𝗖𝗔𝗡𝗭𝗔𝗗𝗢", "no se puede eliminar a un administrador", [
+    ["👤", "usuario", muteTag(usuario)],
+    ["🔇", "estado", "es administrador, sus mensajes se siguen eliminando"],
+    ["📊", "progreso", muteBarra(MUTE_LIMITE)]
+  ])
+
+
 
 const COMMANDS = {
   resetsession,
@@ -901,11 +1004,8 @@ if (
 
   if (!targetJid) {
 
-    const tag = `@${jidToNumber(decodedJid)}`
-
     await sock.sendMessage(chatId, {
-      text:
-        `> ╰❒ ${tag}, 𝗿𝗲𝘀𝗽𝗼𝗻𝗱𝗲 𝗮𝗹 𝗺𝗲𝗻𝘀𝗮𝗷𝗲 𝗱𝗲 𝗹𝗮 𝗽𝗲𝗿𝘀𝗼𝗻𝗮 𝗾𝘂𝗲 𝗱𝗲𝘀𝗲𝗮𝘀 𝗺𝘂𝘁𝗲𝗮𝗿.`,
+      text: avisoSinObjetivo(jidToNumber(decodedJid)),
       mentions: [decodedJid]
     })
 
@@ -920,12 +1020,9 @@ if (
     )
   ) {
 
-    const tag = `@${jidToNumber(decodedJid)}`
-
     await sock.sendMessage(chatId, {
-      text:
-        `> ╰❒ ${tag}, 𝗲𝘀𝘁𝗲 𝘂𝘀𝘂𝗮𝗿𝗶𝗼 𝗲𝘀𝘁𝗮́ 𝗽𝗿𝗼𝘁𝗲𝗴𝗶𝗱𝗼 𝗰𝗼𝗻𝘁𝗿𝗮 𝗺𝘂𝘁𝗲𝗼𝘀.`,
-      mentions: [decodedJid]
+      text: avisoProtegido(jidToNumber(targetJid), jidToNumber(decodedJid), "owner"),
+      mentions: [targetJid, decodedJid]
     })
 
     return
@@ -976,25 +1073,11 @@ if (
   )
 ) {
 
-  const ownerTag =
-    `@${jidToNumber(decodedJid)}`
-
   await sock.sendMessage(
     chatId,
     {
       text:
-`╭━⚠️ 𝗨𝗦𝗨𝗔𝗥𝗜𝗢 𝗬𝗔 𝗠𝗨𝗧𝗘𝗔𝗗𝗢
-┃ 👤 𝗨𝘀𝘂𝗮𝗿𝗶𝗼:
-┃    @${targetNumber}
-┃
-┃ 👮 𝗦𝗼𝗹𝗶𝗰𝗶𝘁𝗮𝗱𝗼 𝗽𝗼𝗿:
-┃    ${ownerTag}
-╰━━━━━━━━━━━━
-
-❑ 𝗘𝘀𝘁𝗲 𝘂𝘀𝘂𝗮𝗿𝗶𝗼 𝘆𝗮 𝘀𝗲 𝗲𝗻𝗰𝘂𝗲𝗻𝘁𝗿𝗮 𝗲𝗻 𝗹𝗮 𝗹𝗶𝘀𝘁𝗮 𝗱𝗲 𝗺𝘂𝘁𝗲𝗮𝗱𝗼𝘀.
-
-⟣ ©️ 𝓬𝓸𝓹𝔂𝓻𝓲𝓰𝓱𝓽|частная система
-> ⟣ 𝗖𝗿𝗲𝗮𝘁𝗼𝗿𝘀 & 𝗗𝗲𝘃: 𝐽𝑜𝑠𝑒 𝐶 - 𝐾𝑎𝑡ℎ𝑦`,
+        avisoYaMuteado(targetNumber, jidToNumber(decodedJid)),
       mentions: [
         targetJid,
         decodedJid
@@ -1026,26 +1109,11 @@ if (
     )
   }
 
-  const metadata =
-    await sock.groupMetadata(chatId)
-
   await sock.sendMessage(
     chatId,
     {
       text:
-`╭━🔇 𝗠𝗨𝗧𝗘 𝗘𝗝𝗘𝗖𝗨𝗧𝗔𝗗𝗢
-┃ 👤 𝗨𝘀𝘂𝗮𝗿𝗶𝗼:
-┃    @${targetNumber}
-┃
-┃ 🏷️ 𝗚𝗿𝘂𝗽𝗼:
-┃    ${metadata.subject}
-┃
-┃ 👮 𝗔𝗱𝗺𝗶𝗻𝗶𝘀𝘁𝗿𝗮𝗱𝗼𝗿(𝗮):
-┃    @${jidToNumber(decodedJid)}
-╰━━━━━━━━━━━━
-
-⟣ ©️ 𝓬𝓸𝓹𝔂𝓻𝓲𝓰𝓱𝓽|частная система
-> ⟣ 𝗖𝗿𝗲𝗮𝘁𝗼𝗿𝘀 & 𝗗𝗲𝘃: 𝐽𝑜𝑠𝑒 𝐶 - 𝐾𝑎𝑡ℎ𝑦`,
+        avisoMute(targetNumber, jidToNumber(decodedJid)),
       mentions: [
         targetJid,
         decodedJid
@@ -1069,11 +1137,8 @@ if (hash === data.unmute) {
 
   if (!targetJid) {
 
-    const tag = `@${jidToNumber(decodedJid)}`
-
     await sock.sendMessage(chatId, {
-      text:
-        `> ╰❒ ${tag}, 𝗿𝗲𝘀𝗽𝗼𝗻𝗱𝗲 𝗮𝗹 𝗺𝗲𝗻𝘀𝗮𝗷𝗲 𝗱𝗲 𝗹𝗮 𝗽𝗲𝗿𝘀𝗼𝗻𝗮 𝗾𝘂𝗲 𝗱𝗲𝘀𝗲𝗮𝘀 𝗱𝗲𝘀𝗺𝘂𝘁𝗲𝗮𝗿.`,
+      text: avisoSinObjetivo(jidToNumber(decodedJid), "desmutear"),
       mentions: [decodedJid]
     })
 
@@ -1122,25 +1187,11 @@ if (
   )
 ) {
 
-  const ownerTag =
-    `@${jidToNumber(decodedJid)}`
-
   await sock.sendMessage(
     chatId,
     {
       text:
-`╭━⚠️ 𝗨𝗦𝗨𝗔𝗥𝗜𝗢 𝗬𝗔 𝗗𝗘𝗦𝗠𝗨𝗧𝗘𝗔𝗗𝗢
-┃ 👤 𝗨𝘀𝘂𝗮𝗿𝗶𝗼:
-┃    @${targetNumber}
-┃
-┃ 👮 𝗦𝗼𝗹𝗶𝗰𝗶𝘁𝗮𝗱𝗼 𝗽𝗼𝗿:
-┃    ${ownerTag}
-╰━━━━━━━━━━━━
-
-❑ 𝗘𝘀𝘁𝗲 𝘂𝘀𝘂𝗮𝗿𝗶𝗼 𝗻𝗼 𝘀𝗲 𝗲𝗻𝗰𝘂𝗲𝗻𝘁𝗿𝗮 𝗺𝘂𝘁𝗲𝗮𝗱𝗼.
-
-⟣ ©️ 𝓬𝓸𝓹𝔂𝓻𝓲𝓰𝓱𝓽|частная система
-> ⟣ 𝗖𝗿𝗲𝗮𝘁𝗼𝗿𝘀 & 𝗗𝗲𝘃: 𝐽𝑜𝑠𝑒 𝐶 - 𝐾𝑎𝑡ℎ𝑦`,
+        avisoNoMuteado(targetNumber, jidToNumber(decodedJid)),
       mentions: [
         targetJid,
         decodedJid
@@ -1175,26 +1226,11 @@ if (
     )
   }
 
-  const metadata =
-    await sock.groupMetadata(chatId)
-
   await sock.sendMessage(
     chatId,
     {
       text:
-`╭━🔊 𝗨𝗡𝗠𝗨𝗧𝗘 𝗘𝗝𝗘𝗖𝗨𝗧𝗔𝗗𝗢
-┃ 👤 𝗨𝘀𝘂𝗮𝗿𝗶𝗼:
-┃    @${targetNumber}
-┃
-┃ 🏷️ 𝗚𝗿𝘂𝗽𝗼:
-┃    ${metadata.subject}
-┃
-┃ 👮 𝗔𝗱𝗺𝗶𝗻𝗶𝘀𝘁𝗿𝗮𝗱𝗼𝗿(𝗮):
-┃    @${jidToNumber(decodedJid)}
-╰━━━━━━━━━━━━
-
-⟣ ©️ 𝓬𝓸𝓹𝔂𝓻𝓲𝓰𝓱𝓽|частная система
-> ⟣ 𝗖𝗿𝗲𝗮𝘁𝗼𝗿𝘀 & 𝗗𝗲𝘃: 𝐽𝑜𝑠𝑒 𝐶 - 𝐾𝑎𝑡ℎ𝑦`,
+        avisoUnmute(targetNumber, jidToNumber(decodedJid)),
       mentions: [
         targetJid,
         decodedJid
@@ -1665,21 +1701,21 @@ const userKey = String(rawUser)
 
       const participantJid = msg.key.participant || decodedJid || rawSenderJid
 
-      if (count === 8) {
+      if (count === MUTE_AVISO_1) {
         await sock.sendMessage(chatId, {
-          text: `⚠️ @${String(finalNum)} estás muteado.\nSigue enviando mensajes y podrías ser eliminado.`,
+          text: avisoAdvertencia(finalNum, count),
           mentions: [participantJid]
         }).catch(() => {})
       }
 
-      if (count === 13) {
+      if (count === MUTE_AVISO_2) {
         await sock.sendMessage(chatId, {
-          text: `⛔ @${String(finalNum)} estás al límite.\nSi envías *otro mensaje*, serás eliminado del grupo.`,
+          text: avisoLimite(finalNum, count),
           mentions: [participantJid]
         }).catch(() => {})
       }
 
-      if (count >= 15) {
+      if (count >= MUTE_LIMITE) {
         try {
           const metadata = await sock.groupMetadata(chatId)
           const user = metadata.participants?.find((p) => p.id === participantJid)
@@ -1688,13 +1724,13 @@ const userKey = String(rawUser)
           if (!isAdmin) {
             await sock.groupParticipantsUpdate(chatId, [participantJid], "remove").catch(() => {})
             await sock.sendMessage(chatId, {
-              text: `❌ @${String(finalNum)} fue eliminado por ignorar el mute.`,
+              text: avisoEliminado(finalNum),
               mentions: [participantJid]
             }).catch(() => {})
             delete global._muteCounter[key]
-          } else {
+          } else if (count === MUTE_LIMITE) {
             await sock.sendMessage(chatId, {
-              text: `🔇 @${String(finalNum)} es administrador y no se puede eliminar.`,
+              text: avisoAdminMuteado(finalNum),
               mentions: [participantJid]
             }).catch(() => {})
           }
