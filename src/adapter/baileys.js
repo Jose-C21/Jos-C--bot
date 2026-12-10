@@ -1,25 +1,16 @@
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
-  Browsers,
-  fetchLatestWaWebVersion
+  Browsers
 } from "baileys"
 import qrcode from "qrcode-terminal"
 import { logger } from "../utils/logger.js"
 import chalk from "chalk"
 
-
 import { onGroupParticipantsUpdate } from "../core/groupWelcome.js"
-
-
 import { antiarabeGuard } from "../core/antiarabeGuard.js"
-
-
 import { adminSecurityGuard } from "../core/adminGuard.js"
-
-
 import config from "../config.js"
-
 
 function createInput() {
   process.stdin.setEncoding("utf8")
@@ -48,7 +39,6 @@ function createInput() {
   }
 }
 const inputLine = createInput()
-
 
 const stripAnsi = (s = "") => String(s).replace(/\x1B\[[0-9;]*m/g, "")
 const centerAnsi = (txt, width) => {
@@ -79,13 +69,11 @@ function banner() {
   console.log("")
 }
 
-
 function formatPairingCode(code = "") {
   const raw = String(code).replace(/[^A-Za-z0-9]/g, "").toUpperCase()
   if (raw.length >= 8) return raw.slice(0, 4) + " – " + raw.slice(4, 8)
   return raw
 }
-
 
 const UI = {
   OUT: 44,
@@ -122,7 +110,6 @@ const UI = {
   }
 }
 
-
 async function askMode() {
   while (true) {
     UI.hrSoft(26)
@@ -155,7 +142,6 @@ async function askPhone() {
   }
 }
 
-
 function isOwnerByNumbers({ senderNum, senderNumDecoded }) {
   const owners = (config.owners || []).map(String)
   const ownersLid = (config.ownersLid || []).map(String)
@@ -167,19 +153,30 @@ function isOwnerByNumbers({ senderNum, senderNumDecoded }) {
   )
 }
 
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let RECONNECT_TRIES = 0
 
 function nextBackoffMs() {
-  // 2s, 4s, 7s, 12s, 20s (cap)
   const seq = [2000, 4000, 7000, 12000, 20000]
   return seq[Math.min(RECONNECT_TRIES, seq.length - 1)]
 }
 
+async function loadAuthState() {
+  try {
+    return await useMultiFileAuthState(config.sessionsDir || "sessions")
+  } catch (e) {
+    UI.error("No se pudo leer la sesión (archivos dañados).")
+    UI.error("Borra la carpeta /sessions y vuelve a vincular.")
+    console.error("[auth] error:", e)
+    return null
+  }
+}
 
 export async function startSock(onMessage) {
-  const { state, saveCreds } = await useMultiFileAuthState("sessions")
+  const auth = await loadAuthState()
+  if (!auth) return null
+
+  const { state, saveCreds } = auth
   const alreadyLinked = !!state?.creds?.registered
 
   banner()
@@ -195,64 +192,44 @@ export async function startSock(onMessage) {
     UI.success("Sesión ya vinculada, iniciando...\n")
   }
 
- 
-  let waVersion = [2, 3000, 1056491763]
-  try {
-    const v = await fetchLatestWaWebVersion()
-    if (Array.isArray(v?.version)) waVersion = v.version
-  } catch {}
-
   const sock = makeWASocket({
     auth: state,
     printQRInTerminal: false,
     logger,
-
     markOnlineOnConnect: false,
-    
-    browser: Browsers.macOS("Chrome"),
-
-    
-    ...(Array.isArray(waVersion) ? { version: waVersion } : {})
+    browser: Browsers.macOS("Chrome")
   })
 
   sock.ev.on("creds.update", saveCreds)
-
 
   sock.ev.on("group-participants.update", async (update) => {
     try {
       console.log("[group-participants.update] RAW:", JSON.stringify(update))
 
-      
       const blocked = await antiarabeGuard(sock, update, { isOwnerByNumbers })
       if (blocked) {
         console.log("[antiarabeGuard] blocked -> NO welcome")
         return
       }
 
-      
-      
-      
-      
       const adminViolation = await adminSecurityGuard(sock, update)
       if (adminViolation) {
         console.log("[adminSecurityGuard] violación detectada y manejada -> NO welcome")
         return
       }
 
-      
       await onGroupParticipantsUpdate(sock, update)
     } catch (e) {
       console.error("[group-participants.update] ERROR:", e)
     }
   })
 
-  
   let pairingRequested = false
+  let restarting = false
 
   sock.ev.on("connection.update", async (u) => {
     const { connection, lastDisconnect, qr } = u
 
-    
     if (!alreadyLinked && mode === "qr" && qr) {
       UI.hrSoft(26)
       UI.title("QR de vinculación")
@@ -266,7 +243,6 @@ export async function startSock(onMessage) {
       console.log("")
     }
 
-     
     if (!alreadyLinked && mode === "code" && qr && !pairingRequested) {
       pairingRequested = true
       try {
@@ -298,31 +274,36 @@ export async function startSock(onMessage) {
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode
       const reason = lastDisconnect?.error?.output?.payload?.message || ""
-      const isLoggedOut = code === DisconnectReason.loggedOut
 
       UI.error(`Conexión cerrada. code: ${code} ${reason ? `| ${reason}` : ""}`)
 
-      if (isLoggedOut) {
+      if (code === DisconnectReason.loggedOut) {
         UI.error("Sesión cerrada (loggedOut). Borra /sessions y vuelve a vincular.")
         return
       }
 
-      
+      if (code === DisconnectReason.connectionReplaced) {
+        UI.error("Sesión reemplazada por otra instancia (connectionReplaced). Cierra la otra instancia y reinicia el bot.")
+        return
+      }
+
+      if (restarting) return
+      restarting = true
+
       RECONNECT_TRIES++
       const wait = nextBackoffMs()
       UI.dim(`Reintentando en ${Math.round(wait / 1000)}s...`)
       await sleep(wait)
 
-      
       startSock(onMessage)
     }
   })
 
   sock.ev.on("messages.upsert", async ({ messages }) => {
-  for (const msg of messages || []) {
-    try { await onMessage(sock, msg) } catch {}
-  }
-})
+    for (const msg of messages || []) {
+      try { await onMessage(sock, msg) } catch {}
+    }
+  })
 
-return sock
+  return sock
 }
