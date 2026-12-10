@@ -224,7 +224,7 @@ export default async function menu(sock, msg) {
       dispositivoImagen = "Desconocido"
     }
 
-    const versionBot = "5.0.0"
+    const versionBot = "6.0.1"
 
     const captionText =
 `⊱┊${saludo}, ${user} ✨
