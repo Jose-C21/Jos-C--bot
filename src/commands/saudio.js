@@ -10,7 +10,13 @@ import {
   downloadContentFromMessage
 } from "baileys"
 import { buildUserMentionJid, buildUserMentionTag } from "../core/ratelimit.js"
-import { estadoPresentacion, avisoPresentacion, esAdminGrupo } from "../core/presentacion.js"
+import {
+  estadoPresentacion,
+  avisoPresentacion,
+  esAdminGrupo,
+  mediaDeAutorSinPresentar,
+  avisoMediaAjena
+} from "../core/presentacion.js"
 
 const MAX_AUDIO_SEG = 16
 const MAX_VIDEO_SEG = 16
@@ -527,6 +533,14 @@ export default async function saudio(sock, msg, { command = "saudio", usedPrefix
       )
     }
     return responder(AYUDA(usedPrefix, command))
+  }
+
+  if (!isOwner && respondio && tipo !== "audio") {
+    const autorJid = getCtx(msg)?.participant
+    if (await mediaDeAutorSinPresentar(sock, msg, senderNum, autorJid)) {
+      await reaccion(sock, msg, "🚫")
+      return sock.sendMessage(chatId, avisoMediaAjena(sock, msg, autorJid), { quoted: msg })
+    }
   }
 
   const clave = String(senderNum || msg?.key?.participant || chatId)
