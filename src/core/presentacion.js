@@ -139,6 +139,43 @@ export function avisoPresentacion(sock, msg, estado, comando = ".saudio") {
   )
 }
 
+export async function mediaDeAutorSinPresentar(sock, msg, senderNum, autorJid) {
+  const chatId = msg?.key?.remoteJid
+  if (!chatId || !String(chatId).endsWith("@g.us")) return false
+  const autor = dig(autorJid)
+  if (!autor) return false
+
+  const propias = clavesDe(sock, msg, senderNum)
+  if (propias.includes(autor)) return false
+
+  const mio = buscar(propias)
+  const suyo = buscar([autor])
+  if (mio && suyo && mio === suyo) return false
+  if (suyo?.estado === "aprobado") return false
+
+  const yo = [dig(sock.user?.id), dig(sock.user?.lid)].filter(Boolean)
+  if (yo.includes(autor) || esOwner([autor])) return false
+
+  try { if (await esAdmin(sock, chatId, [autor])) return false } catch {}
+  return true
+}
+
+export function avisoMediaAjena(sock, msg, autorJid) {
+  const tag = buildUserMentionTag(sock, msg)
+  let autor = autorJid
+  try { if (sock?.decodeJid) autor = sock.decodeJid(autorJid) } catch {}
+  const tagAutor = `@${dig(autor)}`
+  return {
+    text:
+      `🚫 ${tag}\n\n` +
+      `-┊ ${tagAutor} ${sc("aun no se ha presentado")}\n` +
+      `-┊ ${sc("solo el puede hacer su propio sticker")}\n` +
+      `-┊ ${sc("no puedes usar su video, imagen o sticker")}\n\n` +
+      signature(),
+    mentions: [buildUserMentionJid(sock, msg), autor]
+  }
+}
+
 function leerMensaje(msg) {
   let m = msg?.message || {}
   let vistaUnica = false
