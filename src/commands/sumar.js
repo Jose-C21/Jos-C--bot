@@ -24,7 +24,6 @@ export default async function sumar(sock, msg, { args, isOwner }) {
   const chatId = msg.key.remoteJid
   const isGroup = String(chatId).endsWith("@g.us")
 
-  // ❌ solo grupos
   if (!isGroup) {
     await sock.sendMessage(chatId, {
       text: "❌ Este comando solo funciona en grupos."
@@ -32,7 +31,6 @@ export default async function sumar(sock, msg, { args, isOwner }) {
     return
   }
 
-  // 🔒 solo owner
   if (!isOwner) {
     await sock.sendMessage(chatId, {
       text: "❌ Solo el owner puede usar este comando."
@@ -40,20 +38,24 @@ export default async function sumar(sock, msg, { args, isOwner }) {
     return
   }
 
-  // ❌ requiere mención
-  const mentioned = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || []
+  const contextInfo = msg.message?.extendedTextMessage?.contextInfo || {}
+  const mentioned = contextInfo.mentionedJid || []
+  const quotedParticipant = contextInfo.participant
 
-  if (!mentioned.length) {
+  const targetJid = mentioned[0] || quotedParticipant
+
+  if (!targetJid) {
     await sock.sendMessage(chatId, {
-      text: "❌ Debes mencionar al usuario.\nEjemplo:\n.sumar @usuario 100"
+      text: "❌ Debes mencionar o responder al usuario.\nEjemplo:\n.sumar @usuario 100\n(o responde su mensaje con .sumar 100)"
     }, { quoted: msg })
     return
   }
 
-  const targetJid = mentioned[0]
-  const cantidad = Number(args[1])
+  const cantidadRaw = mentioned.length
+    ? args[1]
+    : args.find(a => /^\d+$/.test(a))
+  const cantidad = Number(cantidadRaw)
 
-  // ❌ validar cantidad
   if (!cantidad || cantidad <= 0) {
     await sock.sendMessage(chatId, {
       text: "❌ Cantidad inválida."
@@ -61,7 +63,6 @@ export default async function sumar(sock, msg, { args, isOwner }) {
     return
   }
 
-  // ✅ guardar
   const db = readDB()
 
   if (!db[chatId]) db[chatId] = {}
