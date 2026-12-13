@@ -206,15 +206,15 @@ export async function startSock(onMessage) {
     try {
       console.log("[group-participants.update] RAW:", JSON.stringify(update))
 
-      const blocked = await antiarabeGuard(sock, update, { isOwnerByNumbers })
-      if (blocked) {
-        console.log("[antiarabeGuard] blocked -> NO welcome")
-        return
-      }
-
       const adminViolation = await adminSecurityGuard(sock, update)
       if (adminViolation) {
         console.log("[adminSecurityGuard] violación detectada y manejada -> NO welcome")
+        return
+      }
+
+      const blocked = await antiarabeGuard(sock, update, { isOwnerByNumbers })
+      if (blocked) {
+        console.log("[antiarabeGuard] blocked -> NO welcome")
         return
       }
 
