@@ -3,8 +3,7 @@ export function getSenderJid(msg) {
 }
 
 export function jidToNumber(jid = "") {
-  const str = String(jid)
-  const left = str.split("@")[0]
+  const left = String(jid).split("@")[0].split(":")[0]
   return left.replace(/[^0-9]/g, "")
 }
 
@@ -14,10 +13,9 @@ export function isProtectedJid(sock, jid = "", config = {}) {
   const protectedNumbers = [
     ...(config.owners || []),
     ...(config.ownersLid || []),
-    jidToNumber(sock?.user?.id)
-  ].map(String)
+    jidToNumber(sock?.user?.id),
+    jidToNumber(sock?.user?.lid)
+  ].filter(Boolean).map(String)
 
-  return protectedNumbers.includes(
-    String(targetNumber)
-  )
+  return protectedNumbers.includes(String(targetNumber))
 }
