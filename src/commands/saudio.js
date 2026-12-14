@@ -438,36 +438,7 @@ Convierte un video en un sticker que suena al tocarlo.
 
 ${signature()}`
 
-const varint = (n) => {
-  const o = []
-  while (n > 127) { o.push((n & 127) | 128); n = Math.floor(n / 128) }
-  o.push(n)
-  return Buffer.from(o)
-}
-const campoBytes = (numero, datos) =>
-  Buffer.concat([varint(numero * 8 + 2), varint(datos.length), Buffer.from(datos)])
-
-function armarAudioSticker(stickerBytes, audioBytes) {
-  const stickerConSonido = Buffer.concat([Buffer.from(stickerBytes), campoBytes(26, audioBytes)])
-  const mensajeInterno = campoBytes(26, stickerConSonido)
-  return campoBytes(1, mensajeInterno)
-}
-
-function parchearEncode() {
-  if (proto.Message.__audioStickerParche) return
-  const original = proto.Message.encode
-  proto.Message.encode = function (mensaje, escritor) {
-    const w = original.call(this, mensaje, escritor)
-    const crudo = mensaje && mensaje.__audioStickerCrudo
-    if (crudo) w.uint32(134 * 8 + 2).bytes(crudo)
-    return w
-  }
-  proto.Message.__audioStickerParche = true
-}
-
 async function enviarNativo(sock, chatId, stickerBuf, oggBuf, segundos) {
-  parchearEncode()
-
   const subida = { upload: sock.waUploadToServer }
   const st = await prepareWAMessageMedia({ sticker: stickerBuf }, subida)
   const au = await prepareWAMessageMedia(
@@ -482,13 +453,14 @@ async function enviarNativo(sock, chatId, stickerBuf, oggBuf, segundos) {
   audioMsg.seconds = segundos
   audioMsg.ptt = PTT
 
-  const crudo = armarAudioSticker(
-    proto.Message.StickerMessage.encode(stickerMsg).finish(),
-    proto.Message.AudioMessage.encode(audioMsg).finish()
-  )
-
-  const mensaje = proto.Message.create({})
-  Object.defineProperty(mensaje, "__audioStickerCrudo", { value: crudo, enumerable: false })
+  // Objeto normal de Baileys: así pone mediatype="sticker" y codifica el campo 134 solo
+  const mensaje = {
+    audioStickerMessage: {
+      message: {
+        stickerMessage: { ...stickerMsg, audioMessage: audioMsg }
+      }
+    }
+  }
   await sock.relayMessage(chatId, mensaje, { messageId: generateMessageIDV2(sock.user?.id) })
 }
 
