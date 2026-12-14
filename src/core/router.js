@@ -17,6 +17,8 @@ import reportar from "../commands/reportar.js"
 import escanear from "../commands/escanear.js"
 import revocar from "../commands/revocar.js"
 
+import vsaudio from "../commands/vsaudio.js"
+
 import { kathyWatcher } from "./kathyWatcher.js"
 
 import aprobar from "../commands/aprobar.js"
@@ -197,6 +199,7 @@ const COMMANDS = {
   reportar,
   unmute,
   img,
+  vsaudio, versaudio: vsaudio, infosaudio: vsaudio,
   instagram,
   tourl,
   debugview,
