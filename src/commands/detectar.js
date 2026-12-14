@@ -140,19 +140,25 @@ export default async function detectar(sock,msg){
 const chatId = msg?.key?.remoteJid
 if(!chatId) return
 
-const ctx = msg?.message?.extendedTextMessage?.contextInfo
+const ctx =
+msg?.message?.extendedTextMessage?.contextInfo ||
+msg?.message?.videoMessage?.contextInfo
 
-if(!ctx?.quotedMessage){
-return sock.sendMessage(chatId,{
-text:"🎧 Responde a un *audio o video* para detectar la canción."
-},{quoted:msg})
-}
+const quoted = ctx?.quotedMessage || {}
 
-const quoted = ctx.quotedMessage
+/* VIDEO/AUDIO ENVIADO CON EL COMANDO EN EL PIE DE FOTO, O RESPONDIDO */
 
 const media =
+msg?.message?.videoMessage ||
+msg?.message?.audioMessage ||
 quoted.audioMessage ||
 quoted.videoMessage
+
+if(!media){
+return sock.sendMessage(chatId,{
+text:"🎧 Responde a un *audio o video*, o envía el video con *.detectar* en el comentario."
+},{quoted:msg})
+}
 
 if(!media?.mimetype || !/audio|video/.test(media.mimetype)){
 return sock.sendMessage(chatId,{
