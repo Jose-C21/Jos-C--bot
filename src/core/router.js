@@ -797,6 +797,17 @@ try {
       continue
     }
 
+    // STICKER CON AUDIO (Baileys: audioStickerMessage › message › stickerMessage)
+    if (
+      msgObj?.audioStickerMessage?.message
+    ) {
+
+      msgObj =
+        msgObj.audioStickerMessage.message
+
+      continue
+    }
+
     break
   }
 
@@ -1437,7 +1448,8 @@ if (
           String(docMsg.fileName || "").toLowerCase().endsWith(".webp")
         )
 
-      const isStickerLike = !!stickerMsg || !!lottieMsg || !!animatedMsg || isWebpDoc
+      const isAudioSticker = !!msg?.message?.audioStickerMessage || !!mUnwrapped?.audioStickerMessage || !!msg?.message?.ephemeralMessage?.message?.audioStickerMessage
+      const isStickerLike = !!stickerMsg || !!lottieMsg || !!animatedMsg || isWebpDoc || isAudioSticker
 
       console.log("[antisGuard] chat:", chatId, "antisOn:", antisOn, "fromMe:", fromMe, "types:", {
         sticker: !!stickerMsg,
