@@ -12,7 +12,7 @@ const DVYER_APIKEY = "dvyer090168434816"
 const DVYER_API = "https://dvyer-api.com/ytmp3"
 
 const SYLPHY_APIKEY = "sylph-aa4117ac"
-const SYLPHY_API = "https://sylphyy.xyz/download/v2/ytmp3"
+const SYLPHY_API = "https://sylphyy.xyz/download/ytdl"
 
 const RAPID_HOST = "youtube-info-download-api.p.rapidapi.com"
 const RAPID_KEY = process.env.RAPIDAPI_KEY || "8b004a7ff9msh658214a8fb106f2p1213c3jsn5047c465b710"
@@ -116,19 +116,23 @@ async function rapidAudio(ytUrl) {
 
 /* 3️⃣ SYLPHY: respaldo */
 async function sylphyAudio(ytUrl) {
-  try {
-    const { data } = await axios.get(
-      `${SYLPHY_API}?url=${encodeURIComponent(ytUrl)}&api_key=${SYLPHY_APIKEY}`,
-      { timeout: 30000 }
-    )
-    const dl = data?.status && data?.result?.dl_url
-    if (!dl) return null
-    const bin = await axios.get(dl, { responseType: "arraybuffer", timeout: 60000 })
-    return Buffer.from(bin.data)
-  } catch (err) {
-    console.error("❌ ERROR SYLPHY:", err?.response?.data || err.message)
-    return null
+  for (const extra of [{ q: "128" }, {}]) {
+    try {
+      const { data } = await axios.get(SYLPHY_API, {
+        params: { url: ytUrl, mode: "audio", ...extra },
+        headers: { "X-API-Key": SYLPHY_APIKEY },
+        timeout: 45000
+      })
+      const dl = data?.status && data?.result?.dl_url
+      if (!dl) continue
+      const bin = await axios.get(dl, { responseType: "arraybuffer", timeout: 90000, maxRedirects: 5 })
+      const buf = Buffer.from(bin.data)
+      if (buf.length > 10000) return buf
+    } catch (err) {
+      console.error("❌ ERROR SYLPHY:", err?.response?.data || err.message)
+    }
   }
+  return null
 }
 
 export default async function detectar(sock,msg){
@@ -283,6 +287,8 @@ const jidUsuario = msg?.key?.participant || msg?.participant || msg?.key?.remote
 
 if(fs.existsSync(filePath)){
 
+console.log(`[detectar] ⚡ Sin API: audio tomado del caché | ${video.title}`)
+
 const fkontak={
 key:{
 participants:"0@s.whatsapp.net",
@@ -303,21 +309,22 @@ participant:"0@s.whatsapp.net"
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`╭─ 🎧 𝗖𝗔𝗡𝗖𝗜𝗢́𝗡 𝗗𝗘𝗧𝗘𝗖𝗧𝗔𝗗𝗔
-│
-│ 🎵 Título: ${title}
-│ 👤 Artista: ${artist}
-│ 💿 Álbum: ${album}
-│ 🎼 Género: ${genre}
-│ ⏱ Duración: ${duration}
-│ 👁 Vistas: ${views}
-│ 📅 Subido: ${subido}
-│
-│ 🔗 YouTube:
-│ ${video.url}
-│
-╰────────────────╯
+`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
+👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
 
+╭ 📀 𝗗𝗲𝘁𝗮𝗹𝗹𝗲𝘀
+├ Álbum: ${album}
+├ Género: ${genre}
+├ Duración: ${duration}
+╰▸ Año: ${year}
+
+╭ 📊 𝗬𝗼𝘂𝗧𝘂𝗯𝗲
+├ 👁 ${views} vistas
+├ 📅 ${subido}
+╰▸ 🔗 ${video.url}
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 ${signature()}`
 },{quoted:msg})
 infoSent = true
@@ -336,10 +343,30 @@ return
 
 const downloadPromise = (async()=>{
 
-let audioBuf = await dvyerAudio(video.url)
-if(!audioBuf) audioBuf = await rapidAudio(video.url)
-if(!audioBuf) audioBuf = await sylphyAudio(video.url)
-if(!audioBuf) return null
+let audioBuf = null
+let apiUsada = null
+
+audioBuf = await sylphyAudio(video.url)
+if(audioBuf) apiUsada = "SYLPHY"
+else console.log("[detectar] SYLPHY falló, probando DVYER...")
+
+if(!audioBuf){
+audioBuf = await dvyerAudio(video.url)
+if(audioBuf) apiUsada = "DVYER"
+else console.log("[detectar] DVYER falló, probando RAPIDAPI...")
+}
+
+if(!audioBuf){
+audioBuf = await rapidAudio(video.url)
+if(audioBuf) apiUsada = "RAPIDAPI"
+}
+
+if(!audioBuf){
+console.log("[detectar] ❌ Ninguna API pudo obtener el audio")
+return null
+}
+
+console.log(`[detectar] ✅ API usada: ${apiUsada} | ${(audioBuf.length / 1024 / 1024).toFixed(2)} MB | ${video.title}`)
 
 fs.writeFileSync(filePath,audioBuf)
 return audioBuf
@@ -351,21 +378,24 @@ return audioBuf
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`╭─ 🎧 𝗖𝗔𝗡𝗖𝗜𝗢́𝗡 𝗗𝗘𝗧𝗘𝗖𝗧𝗔𝗗𝗔
-│
-│ 🎵 Título: ${title}
-│ 👤 Artista: ${artist}
-│ 💿 Álbum: ${album}
-│ 🎼 Género: ${genre}
-│ ⏱ Duración: ${duration}
-│ 👁 Vistas: ${views}
-│ 📅 Subido: ${subido}
-│
-│ 🔗 YouTube:
-│ ${video.url}
-│
-╰────────────────╯
+`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
+👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
 
+╭ 📀 𝗗𝗲𝘁𝗮𝗹𝗹𝗲𝘀
+├ Álbum: ${album}
+├ Género: ${genre}
+├ Duración: ${duration}
+╰▸ Año: ${year}
+
+╭ 📊 𝗬𝗼𝘂𝗧𝘂𝗯𝗲
+├ 👁 ${views} vistas
+├ 📅 ${subido}
+╰▸ 🔗 ${video.url}
+
+⏳ _Enviando el audio..._
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 ${signature()}`
 },{quoted:msg})
 infoSent = true
