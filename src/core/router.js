@@ -20,7 +20,7 @@ import revocar from "../commands/revocar.js"
 import vsaudio from "../commands/vsaudio.js"
 
 import { kathyWatcher } from "./kathyWatcher.js"
-import play2 from "../commands/play2.js"
+
 import aprobar from "../commands/aprobar.js"
 import { presentacionWatcher } from "./presentacion.js"
 
@@ -207,7 +207,6 @@ const COMMANDS = {
   checkbaileys,
   setsticker,
   spotify,
-    play2,
   addlista,
   jokai,
   revocar, desaprobar: revocar, quitaraprobacion: revocar,
