@@ -285,18 +285,6 @@ if(!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir,{recursive:true})
 const clean = safeFileName(video.title)
 const filePath = path.join(cacheDir,`${clean}.mp3`)
 
-let thumb2 = Buffer.alloc(0)
-for(let i=0;i<3 && !thumb2.length;i++){
-try{
-const r = await fetch(THUMB_URL)
-if(r.ok && /image/.test(r.headers.get("content-type") || "")){
-const b = Buffer.from(await r.arrayBuffer())
-if(b.length > 1000) thumb2 = b
-}
-}catch{}
-if(!thumb2.length) await new Promise(r=>setTimeout(r,500))
-}
-
 const jidUsuario = msg?.key?.participant || msg?.participant || msg?.key?.remoteJid
 
 /* SI EXISTE EN CACHE */
@@ -305,27 +293,10 @@ if(fs.existsSync(filePath)){
 
 console.log(`[detectar] ⚡ Sin API: audio tomado del caché | ${video.title}`)
 
-const fkontak={
-key:{
-participants:"0@s.whatsapp.net",
-remoteJid:"0@s.whatsapp.net",
-fromMe:false,
-id:"DetectCache"
-},
-message:{
-locationMessage:{
-name:video.title,
-jpegThumbnail:thumb2,
-description:"🎵 Archivo desde caché"
-}
-},
-participant:"0@s.whatsapp.net"
-}
-
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+`> ⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
 👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
@@ -349,7 +320,7 @@ await sock.sendMessage(chatId,{
 audio:fs.readFileSync(filePath),
 mimetype:"audio/mpeg",
 contextInfo:{mentionedJid:[jidUsuario]}
-},{quoted:fkontak})
+},{quoted:msg})
 
 await sock.sendMessage(chatId,{react:{text:"⚡",key:msg.key}})
 return
@@ -394,7 +365,7 @@ return audioBuf
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+`> ⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
 👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
@@ -426,28 +397,11 @@ await sock.sendMessage(chatId,{react:{text:"❌",key:msg.key}})
 return
 }
 
-const fkontak={
-key:{
-participants:"0@s.whatsapp.net",
-remoteJid:"0@s.whatsapp.net",
-fromMe:false,
-id:"DetectNuevo"
-},
-message:{
-locationMessage:{
-name:video.title,
-jpegThumbnail:thumb2,
-description:"⚡ Descargado y guardado en caché"
-}
-},
-participant:"0@s.whatsapp.net"
-}
-
 await sock.sendMessage(chatId,{
 audio:fs.readFileSync(filePath),
 mimetype:"audio/mpeg",
 contextInfo:{mentionedJid:[jidUsuario]}
-},{quoted:fkontak})
+},{quoted:msg})
 
 await sock.sendMessage(chatId,{react:{text:"✅",key:msg.key}})
 
