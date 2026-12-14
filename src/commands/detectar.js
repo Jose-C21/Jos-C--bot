@@ -285,7 +285,17 @@ if(!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir,{recursive:true})
 const clean = safeFileName(video.title)
 const filePath = path.join(cacheDir,`${clean}.mp3`)
 
-const thumb2 = await fetchBuffer(THUMB_URL)
+let thumb2 = Buffer.alloc(0)
+for(let i=0;i<3 && !thumb2.length;i++){
+try{
+const r = await fetch(THUMB_URL)
+if(r.ok && /image/.test(r.headers.get("content-type") || "")){
+const b = Buffer.from(await r.arrayBuffer())
+if(b.length > 1000) thumb2 = b
+}
+}catch{}
+if(!thumb2.length) await new Promise(r=>setTimeout(r,500))
+}
 
 const jidUsuario = msg?.key?.participant || msg?.participant || msg?.key?.remoteJid
 
@@ -315,7 +325,7 @@ participant:"0@s.whatsapp.net"
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`> ⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
 👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
@@ -384,7 +394,7 @@ return audioBuf
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`> ⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
 👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
