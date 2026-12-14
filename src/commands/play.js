@@ -9,7 +9,7 @@ const DVYER_APIKEY = "dvyer090168434816"
 const DVYER_API = "https://dvyer-api.com/ytmp3"
 
 const SYLPHY_APIKEY = "sylph-aa4117ac"
-const SYLPHY_API = "https://sylphyy.xyz/download/v2/ytmp3"
+const SYLPHY_API = "https://sylphyy.xyz/download/ytdl"
 
 const RAPID_HOST = "youtube-info-download-api.p.rapidapi.com"
 const RAPID_KEY = process.env.RAPIDAPI_KEY || "8b004a7ff9msh658214a8fb106f2p1213c3jsn5047c465b710"
@@ -198,19 +198,23 @@ async function rapidAudio(ytUrl) {
 
 /* 3️⃣ SYLPHY: respaldo */
 async function sylphyAudio(ytUrl) {
-  try {
-    const { data } = await axios.get(
-      `${SYLPHY_API}?url=${encodeURIComponent(ytUrl)}&api_key=${SYLPHY_APIKEY}`,
-      { timeout: 30000 }
-    )
-    const dl = data?.status && data?.result?.dl_url
-    if (!dl) return null
-    const bin = await axios.get(dl, { responseType: "arraybuffer", timeout: 60000 })
-    return Buffer.from(bin.data)
-  } catch (err) {
-    console.error("❌ ERROR SYLPHY:", err?.response?.data || err.message)
-    return null
+  for (const extra of [{ q: "128" }, {}]) {
+    try {
+      const { data } = await axios.get(SYLPHY_API, {
+        params: { url: ytUrl, mode: "audio", ...extra },
+        headers: { "X-API-Key": SYLPHY_APIKEY },
+        timeout: 45000
+      })
+      const dl = data?.status && data?.result?.dl_url
+      if (!dl) continue
+      const bin = await axios.get(dl, { responseType: "arraybuffer", timeout: 90000, maxRedirects: 5 })
+      const buf = Buffer.from(bin.data)
+      if (buf.length > 10000) return buf
+    } catch (err) {
+      console.error("❌ ERROR SYLPHY:", err?.response?.data || err.message)
+    }
   }
+  return null
 }
 
 export default async function play(sock, msg, { args, usedPrefix = "." }) {
@@ -273,6 +277,7 @@ export default async function play(sock, msg, { args, usedPrefix = "." }) {
     }, { quoted: msg })
 
     if (fs.existsSync(filePath)) {
+      console.log(`[play] ⚡ Sin API: audio tomado del caché | ${title}`)
       await sock.sendMessage(chatId, {
         audio: fs.readFileSync(filePath),
         mimetype: "audio/mpeg"
@@ -282,10 +287,30 @@ export default async function play(sock, msg, { args, usedPrefix = "." }) {
       return
     }
 
-    let audioBuf = await dvyerAudio(ytUrl)
-    if (!audioBuf) audioBuf = await rapidAudio(ytUrl)
-    if (!audioBuf) audioBuf = await sylphyAudio(ytUrl)
-    if (!audioBuf) throw "No se pudo obtener audio"
+    let audioBuf = null
+    let apiUsada = null
+
+    audioBuf = await sylphyAudio(ytUrl)
+    if (audioBuf) apiUsada = "SYLPHY"
+    else console.log("[play] SYLPHY falló, probando DVYER...")
+
+    if (!audioBuf) {
+      audioBuf = await dvyerAudio(ytUrl)
+      if (audioBuf) apiUsada = "DVYER"
+      else console.log("[play] DVYER falló, probando RAPIDAPI...")
+    }
+
+    if (!audioBuf) {
+      audioBuf = await rapidAudio(ytUrl)
+      if (audioBuf) apiUsada = "RAPIDAPI"
+    }
+
+    if (!audioBuf) {
+      console.log("[play] ❌ Ninguna API pudo obtener el audio")
+      throw "No se pudo obtener audio"
+    }
+
+    console.log(`[play] ✅ API usada: ${apiUsada} | ${(audioBuf.length / 1024 / 1024).toFixed(2)} MB | ${title}`)
 
     fs.writeFileSync(filePath, audioBuf)
 
