@@ -315,7 +315,7 @@ participant:"0@s.whatsapp.net"
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+`> ⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
 👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
@@ -384,7 +384,7 @@ return audioBuf
 await sock.sendMessage(chatId,{
 image:{url:cover},
 caption:
-`⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
+`> ⟢ ᴄᴀɴᴄɪᴏ́ɴ ᴅᴇᴛᴇᴄᴛᴀᴅᴀ ⟣
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 🎶 𝗧𝗶́𝘁𝘂𝗹𝗼: ${title}
 👤 𝗔𝗿𝘁𝗶𝘀𝘁𝗮: ${artist}
