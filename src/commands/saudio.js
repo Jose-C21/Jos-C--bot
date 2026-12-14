@@ -31,7 +31,7 @@ try { fs.mkdirSync(TMP_DIR, { recursive: true }) } catch {}
 
 const guardados = new Map()
 
-const MAX_STICKERS = 2
+const MAX_STICKERS = 4
 const BLOQUEO_MS = 3 * 60 * 60 * 1000
 const LIMITE_PATH = path.join(process.cwd(), "data", "limite_saudio.json")
 
@@ -73,7 +73,6 @@ const AVISO = (sock, msg, p, c, seg) =>
   `🚫 ${buildUserMentionTag(sock, msg)}\n\n` +
   `-┊ *ʟɪᴍɪᴛᴇ ᴀʟᴄᴀɴᴢᴀᴅᴏ:* ʜɪᴄɪꜱᴛᴇ ${MAX_STICKERS} ꜱᴛɪᴄᴋᴇʀꜱ ᴄᴏɴ ꜱᴏɴɪᴅᴏ\n` +
   `-┊ ɴᴇᴄᴇꜱɪᴛᴀꜱ ꜱᴏᴄɪᴀʟɪᴢᴀʀ ᴍᴀ́ꜱ, ɴᴏ ᴇꜱᴛᴀʀ ꜱᴏʟᴏ ʜᴀᴄɪᴇɴᴅᴏ ꜱᴛɪᴄᴋᴇʀꜱ 💬\n` +
-  `-┊ ꜱᴇ ʙᴀᴊᴏ ᴀ ${MAX_STICKERS} ᴘᴏʀ ʀɪᴇꜱɢᴏ ᴅᴇ ᴠɪʀᴜꜱ ᴀ ᴛᴜ ᴅɪꜱᴘᴏꜱɪᴛɪᴠᴏ 🦠\n` +
   `-┊ ᴘᴏᴅʀᴀꜱ ᴠᴏʟᴠᴇʀ ᴀ ᴜꜱᴀʀ *${p}${c}* ᴇɴ *${tiempoLargo(seg)}*\n\n` +
   signature()
 
