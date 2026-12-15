@@ -18,9 +18,9 @@ import {
   avisoMediaAjena
 } from "../core/presentacion.js"
 
-const MAX_AUDIO_SEG = 16
-const MAX_VIDEO_SEG = 16
-const MAX_VIDEO_TOLERANCE = 0.9 // acepta hasta 16.9 s en videos de ~16 s
+const MAX_AUDIO_SEG = 25
+const MAX_VIDEO_SEG = 25
+const MAX_VIDEO_TOLERANCE = 0.9 // acepta hasta 25.9 s en videos de ~25 s
 const GUARDA_MS = 2 * 60 * 1000
 const MAX_BYTES = 25 * 1024 * 1024
 const MAX_STICKER_BYTES = 950 * 1000
@@ -89,20 +89,25 @@ function signature() {
   return `⟣ ©️ 𝓬𝓸𝓹𝔂𝓻𝓲𝓰𝓱𝓽|𝘑𝘊𝘒𝘡𝘐𝘯𝘧𝘪𝘯𝘪𝘵𝘺𝘓𝘰𝘰𝘱\n> ⟣ 𝗖𝗿𝗲𝗮𝘁𝗼𝗿𝘀 & 𝗗𝗲𝘃: 𝐽𝑜𝑠𝑒 𝐶 - 𝐾𝑎𝑡ℎ𝑦 𝑍`
 }
 
-function run(cmd, args) {
+function run(cmd, args, timeoutMs = 90000) {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] })
     let err = ""
+    const t = setTimeout(() => {
+      try { p.kill("SIGKILL") } catch {}
+      reject(new Error(`${cmd} tardó demasiado y se canceló`))
+    }, timeoutMs)
     p.stderr.on("data", d => (err += d))
-    p.on("error", reject)
-    p.on("close", code =>
+    p.on("error", e => { clearTimeout(t); reject(e) })
+    p.on("close", code => {
+      clearTimeout(t)
       code === 0
         ? resolve()
         : reject(Object.assign(
             new Error(err.split("\n").filter(Boolean).slice(-2).join(" ") || `${cmd} salió con código ${code}`),
             { detalle: err.split("\n").filter(Boolean).slice(-12).join("\n") }
           ))
-    )
+    })
   })
 }
 
@@ -254,14 +259,22 @@ async function limpiarConMux(buf, metadata) {
   }
 }
 
-const PASOS = [{ fps: 15, q: 50 }, { fps: 12, q: 40 }, { fps: 10, q: 30 }, { fps: 8, q: 20 }]
+const LIMITE_STICKER = MAX_STICKER_BYTES - 2000
+const Q_BUENA = 38   // por debajo de esta calidad conviene achicar la resolución
+const Q_MIN = 20
+const Q_MAX = 80
+const SUAVE_MS = 40 * 1000   // pasado este tiempo no se hacen más pruebas, solo se acorta
+const DURO_MS = 100 * 1000   // tope absoluto: ffmpeg se cancela si se pasa
 
-async function convertir(buf, ext, seg, p, pre, vf) {
+// menos cuadros en los largos = más fluido en el celular y menos peso
+const fpsPara = (seg) => (seg <= 10 ? 15 : seg <= 20 ? 12 : 10)
+
+async function convertir(buf, ext, seg, p, pre, vf, tmo) {
   const salida = tmp("webp")
   try {
     await conTemporal(buf, ext, (f) => run("ffmpeg", ["-y", "-v", "error", ...pre, "-i", f, "-t", String(seg), "-an", "-map_metadata", "-1",
       "-vf", vf,
-      "-loop", "0", "-c:v", "libwebp", "-q:v", String(p.q), "-compression_level", "6", "-preset", "default", salida]))
+      "-loop", "0", "-c:v", "libwebp", "-q:v", String(p.q), "-compression_level", "6", "-preset", "default", salida], tmo))
     return fs.readFileSync(salida)
   } finally { try { fs.unlinkSync(salida) } catch {} }
 }
@@ -281,18 +294,20 @@ async function normalizarVideo(media, ext) {
 
 const ganadoras = new WeakMap()
 
-async function aWebp(media, ext, seg, p) {
-  const vf1 = `fps=${p.fps},scale=512:512:force_original_aspect_ratio=increase,crop=512:512`
-  const vf2 = `scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=yuva420p`
+const vfsDe = (p) => {
+  const base = `scale=${p.size}:${p.size}:force_original_aspect_ratio=increase,crop=${p.size}:${p.size}`
+  return { vf1: `fps=${p.fps},${base}`, vf2: `${base},format=yuva420p` }
+}
 
+async function aWebp(media, ext, seg, p, tmo) {
   const g = ganadoras.get(media)
-  if (g) return await convertir(g.fuente, g.ext, seg, p, g.pre, g.vf)
+  if (g) return await convertir(g.fuente, g.ext, seg, p, g.pre, vfsDe(p)[g.vf], tmo)
 
-  const intentos = [[[], vf1], [["-reinit_filter", "0"], vf1], [["-reinit_filter", "0"], vf2]]
+  const intentos = [[[], "vf1"], [["-reinit_filter", "0"], "vf1"], [["-reinit_filter", "0"], "vf2"]]
   let ultimo = null
   for (const [pre, vf] of intentos) {
     try {
-      const out = await convertir(media, ext, seg, p, pre, vf)
+      const out = await convertir(media, ext, seg, p, pre, vfsDe(p)[vf], tmo)
       ganadoras.set(media, { fuente: media, ext, pre, vf })
       return out
     } catch (e) { ultimo = e }
@@ -302,34 +317,60 @@ async function aWebp(media, ext, seg, p) {
   if (limpio) {
     const pre = ["-reinit_filter", "0"]
     try {
-      const out = await convertir(limpio, "mp4", seg, p, pre, vf1)
-      ganadoras.set(media, { fuente: limpio, ext: "mp4", pre, vf: vf1 })
+      const out = await convertir(limpio, "mp4", seg, p, pre, vfsDe(p).vf1, tmo)
+      ganadoras.set(media, { fuente: limpio, ext: "mp4", pre, vf: "vf1" })
       return out
     } catch (e) { ultimo = e }
   }
   throw ultimo
 }
 
-async function crearSticker(media, ext, seg) {
-  const limite = MAX_STICKER_BYTES - 2000
-  const deseado = Math.min(seg, MAX_AUDIO_SEG)
-  const prueba = Math.min(seg, 6)
-  let elegido = null
+// Mide cuánto pesa por segundo a dos calidades y deduce la calidad exacta que llena el límite
+async function modelarCalidad(media, ext, prueba, fps, size, objetivo, resta) {
+  const medir = async (q) => (await aWebp(media, ext, prueba, { fps, q, size }, resta())).length / prueba
+  const alto = await medir(50)
+  const bajo = await medir(30)
+  const pend = (Math.log(alto) - Math.log(bajo)) / 20
+  if (!(pend > 0.005)) {
+    // el peso casi no cambia con la calidad (imagen quieta): no hay nada que afinar
+    return { size, q: alto <= objetivo ? 70 : Q_MIN, pend: 0, bps: (q) => alto }
+  }
+  const q = Math.max(Q_MIN, Math.min(Q_MAX, Math.round(50 + (Math.log(objetivo) - Math.log(alto)) / pend)))
+  console.log(`[saudio] ${size}px ${fps}fps: ${(alto / 1024).toFixed(0)} KB/s @q50, ${(bajo / 1024).toFixed(0)} KB/s @q30 -> q${q}`)
+  return { size, q, pend, bps: (qq) => alto * Math.exp(pend * (qq - 50)) }
+}
 
-  for (const p of PASOS) {
-    const b = await aWebp(media, ext, prueba, p)
-    const caben = Math.floor(limite / (b.length / prueba))
-    console.log(`[saudio] prueba ${prueba}s ${p.fps}fps q${p.q}: ${(b.length / 1024).toFixed(0)} KB -> caben ~${caben}s`)
-    elegido = { p, caben }
-    if (caben >= deseado) break
+async function crearSticker(media, ext, seg) {
+  const t0 = Date.now()
+  const resta = () => Math.max(15000, DURO_MS - (Date.now() - t0))
+  const deseado = Math.min(seg, MAX_AUDIO_SEG)
+  const fps = fpsPara(deseado)
+  const prueba = Math.min(deseado, 5)
+  const objetivo = (LIMITE_STICKER * 0.93) / deseado // bytes por segundo que podemos gastar
+
+  // 1) la mayor resolución que mantenga buena calidad
+  let el = null
+  for (const size of [512, 448, 384]) {
+    el = await modelarCalidad(media, ext, prueba, fps, size, objetivo, resta)
+    if (el.q >= Q_BUENA || Date.now() - t0 > SUAVE_MS) break
   }
 
-  let dur = Math.max(2, Math.min(seg, elegido.caben))
+  // 2) si ni así cabe todo, se acorta el sticker (el audio sigue completo)
+  let q = el.q
+  let dur = deseado
+  const bpsElegido = el.bps(q)
+  if (bpsElegido * deseado > LIMITE_STICKER * 0.93) {
+    dur = Math.max(2, Math.min(deseado, Math.floor((LIMITE_STICKER * 0.93) / bpsElegido)))
+  }
+
+  // 3) se crea; si se pasa del límite se baja la calidad (o se acorta si ya no hay tiempo)
   for (let i = 0; i < 4; i++) {
-    const b = await aWebp(media, ext, dur, elegido.p)
-    console.log(`[saudio] sticker ${dur}s (audio ${seg}s) | ${elegido.p.fps}fps q${elegido.p.q} | ${(b.length / 1024).toFixed(0)} KB`)
-    if (b.length <= limite) return b
-    dur = Math.max(2, Math.floor(dur * 0.9 * limite / b.length))
+    const b = await aWebp(media, ext, dur, { fps, q, size: el.size }, resta())
+    console.log(`[saudio] sticker ${dur}s (audio ${seg}s) | ${el.size}px ${fps}fps q${q} | ${(b.length / 1024).toFixed(0)} KB | ${((Date.now() - t0) / 1000).toFixed(1)}s`)
+    if (b.length <= LIMITE_STICKER) return b
+    const bajar = el.pend ? Math.ceil(Math.log(b.length / (LIMITE_STICKER * 0.96)) / el.pend) : 5
+    if (q - bajar >= Q_MIN && Date.now() - t0 < SUAVE_MS) q -= Math.max(bajar, 2)
+    else dur = Math.max(2, Math.floor(dur * 0.9 * LIMITE_STICKER / b.length))
   }
   throw new Error("No pude reducir el sticker a menos de 1 MB. Usa un video más corto.")
 }
@@ -585,11 +626,12 @@ export default async function saudio(sock, msg, { command = "saudio", usedPrefix
     }
 
     let stk
-    if (tipo === "sticker" || (await esAnimado(media))) {
+    const animado = await esAnimado(media)
+    if (tipo === "sticker" || animado) {
       if (media.length > MAX_STICKER_BYTES) {
         throw new Error("El sticker pesa más de 1 MB y WhatsApp no lo acepta con sonido.")
       }
-      if (await esAnimado(media)) {
+      if (animado) {
         stk = await limpiarAnimado(media, metaPack)
       } else {
         stk = await ponerExif(await crearSticker(media, ext, segundos), metaPack)
