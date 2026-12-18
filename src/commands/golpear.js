@@ -50,9 +50,9 @@ export default async function golpear(sock, msg, { usedPrefix = "." }) {
     }
 
     const texto =
-      `> ⟢ ɢᴏʟᴘᴇ ⟣\n` +
+      `⟢ ɢᴏʟᴘᴇ ⟣\n` +
       `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n` +
-      `👊 *@${name2}* golpea a *@${name}*\n` +
+      `> 👊 *@${name2}* golpea a *@${name}*\n` +
       `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄`
     const mentions = isGroup ? [who, sender] : [sender]
 
