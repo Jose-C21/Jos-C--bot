@@ -50,10 +50,12 @@ export default async function golpear(sock, msg, { usedPrefix = "." }) {
     }
 
     const texto =
-      `> ⟢ ɢᴏʟᴘᴇ ⟣\n` +
-      `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n` +
-      `> 👊 *@${name2}* ɢᴏʟᴘᴇᴀ ᴀ *@${name}*\n` +
-      `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄`
+  `> ⟢ ɢᴏʟᴘᴇ ⟣\n` +
+  `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n` +
+  `> ╭ 🥊 @${name2}\n` +
+  `> ├ ɢᴏʟᴘᴇᴀ ᴀ\n` +
+  `> ╰▸ 💥 @${name}\n` +
+  `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄`
     const mentions = isGroup ? [who, sender] : [sender]
 
     // 🎞 GIF al azar desde assets/gifs/golpear (mp4 con gifPlayback)
