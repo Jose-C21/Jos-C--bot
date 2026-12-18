@@ -1,4 +1,20 @@
 // src/commands/golpear.js
+import fs from "fs"
+import path from "path"
+
+const GIFS_DIR = path.join(process.cwd(), "assets", "gifs", "golpear")
+
+// Lee todos los .mp4 de la carpeta (acepta .mp4, .MP4, .Mp4...)
+function listarGifs() {
+  try {
+    return fs.readdirSync(GIFS_DIR)
+      .filter((f) => /\.mp4$/i.test(f))
+      .map((f) => path.join(GIFS_DIR, f))
+  } catch {
+    return []
+  }
+}
+
 export default async function golpear(sock, msg, { usedPrefix = "." }) {
   const chatId = msg?.key?.remoteJid
   if (!chatId) return
@@ -24,19 +40,6 @@ export default async function golpear(sock, msg, { usedPrefix = "." }) {
     // 👊 Reacción
     try { await sock.sendMessage(chatId, { react: { text: "👊", key: msg.key } }) } catch {}
 
-    // 🎞 GIFS (mp4 con gifPlayback)
-    const gifsDirigido = [
-      "https://files.catbox.moe/ywszk8.mp4",
-      "https://files.catbox.moe/daf76x.mp4",
-      "https://files.catbox.moe/yuwluc.mp4",
-      "https://files.catbox.moe/l7tulc.mp4",
-      "https://files.catbox.moe/th18fa.mp4",
-      "https://files.catbox.moe/s0wfi8.mp4",
-      "https://files.catbox.moe/ddf8o8.mp4",
-      "https://files.catbox.moe/3t2ivi.mp4",
-      "https://files.catbox.moe/12tsrv.mp4"
-    ]
-
     // Si no menciona a nadie (o se menciona a sí mismo)
     if (!who || who === sender) {
       await sock.sendMessage(chatId, {
@@ -46,14 +49,29 @@ export default async function golpear(sock, msg, { usedPrefix = "." }) {
       return
     }
 
-    const texto = `> 👊 *@${name2}* golpea a *@${name}*`
-    const gifUrl = gifsDirigido[Math.floor(Math.random() * gifsDirigido.length)]
+    const texto =
+      `> ⟢ ɢᴏʟᴘᴇ ⟣\n` +
+      `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n` +
+      `👊 *@${name2}* golpea a *@${name}*\n` +
+      `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄`
+    const mentions = isGroup ? [who, sender] : [sender]
+
+    // 🎞 GIF al azar desde assets/gifs/golpear (mp4 con gifPlayback)
+    const gifs = listarGifs()
+
+    if (!gifs.length) {
+      console.error(`[golpear] no hay gifs .mp4 en ${GIFS_DIR}`)
+      await sock.sendMessage(chatId, { text: texto, mentions }, { quoted: msg })
+      return
+    }
+
+    const gifPath = gifs[Math.floor(Math.random() * gifs.length)]
 
     await sock.sendMessage(chatId, {
-      video: { url: gifUrl },
+      video: fs.readFileSync(gifPath),
       gifPlayback: true,
       caption: texto,
-      mentions: isGroup ? [who, sender] : [sender]
+      mentions
     }, { quoted: msg })
 
   } catch (error) {
