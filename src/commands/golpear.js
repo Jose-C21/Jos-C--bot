@@ -52,9 +52,9 @@ export default async function golpear(sock, msg, { usedPrefix = "." }) {
     const texto =
   `> ⟢ ɢᴏʟᴘᴇ ⟣\n` +
   `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n` +
-  `> ╭ 🥊 @${name2}\n` +
-  `> ├ ɢᴏʟᴘᴇᴀ ᴀ\n` +
-  `> ╰▸ 💥 @${name}\n` +
+  ` ╭ 🥊 @${name2}\n` +
+  ` ├ ɢᴏʟᴘᴇᴀ ᴀ\n` +
+  ` ╰▸ 💥 @${name}\n` +
   `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄`
     const mentions = isGroup ? [who, sender] : [sender]
 
