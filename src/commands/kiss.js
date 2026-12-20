@@ -1,4 +1,21 @@
 // src/commands/kiss.js
+import fs from "fs"
+import path from "path"
+
+const GIFS_DIR = path.join(process.cwd(), "assets", "gifs", "kiss")             // beso a una persona
+const GIFS_DIR_GRUPAL = path.join(process.cwd(), "assets", "gifs", "kissgrupal") // beso a todo el grupo
+
+// Lee todos los .mp4 de la carpeta (acepta .mp4, .MP4, .Mp4...)
+function listarGifs(dir) {
+  try {
+    return fs.readdirSync(dir)
+      .filter((f) => /\.mp4$/i.test(f))
+      .map((f) => path.join(dir, f))
+  } catch {
+    return []
+  }
+}
+
 export default async function kiss(sock, msg, { usedPrefix = "." }) {
   const chatId = msg?.key?.remoteJid
   if (!chatId) return
@@ -24,25 +41,6 @@ export default async function kiss(sock, msg, { usedPrefix = "." }) {
     // 💋 Reacción
     try { await sock.sendMessage(chatId, { react: { text: "💋", key: msg.key } }) } catch {}
 
-    // 🎀 GIFs
-    const gifsGrupal = [
-      "https://files.catbox.moe/vtoocf.mp4",
-      "https://files.catbox.moe/dpdkv2.mp4",
-      "https://files.catbox.moe/d2isd6.mp4",
-      "https://files.catbox.moe/7rq2n1.mp4",
-      "https://files.catbox.moe/xasdl7.mp4",
-      "https://files.catbox.moe/3ya4l9.mp4"
-    ]
-
-    const gifsDirigido = [
-      "https://files.catbox.moe/1ih3lq.mp4",
-      "https://files.catbox.moe/mi4sn5.mp4",
-      "https://files.catbox.moe/o8wdyg.mp4",
-      "https://files.catbox.moe/0ontov.mp4",
-      "https://files.catbox.moe/86h26k.mp4",
-      "https://files.catbox.moe/yiazf5.mp4"
-    ]
-
     // 🔒 limpiar -> números
     const limpiarId = (jid) => String(jid || "").replace(/[^0-9]/g, "")
 
@@ -52,13 +50,13 @@ export default async function kiss(sock, msg, { usedPrefix = "." }) {
     // 💞 CONFIGURACIÓN DE BESOS RESTRINGIDOS (tal cual tu código)
     const kissProtegidos = {
       // Kathy: solo José y Dalila pueden besarla
-      "18057074359": ["50432213256", "573043427408", "573244228271"],
+      "18057074359": ["50433543542", "573043427408", "573244228271"],
       // Kathy LID: solo José LID y Dalila LIDs
-      "19580839829625": ["208272208490541", "129004208173107", "245921723977797"],
+      "19580839829625": ["111651969888394", "129004208173107", "245921723977797"],
 
       // José: nadie puede besarte excepto Kathy
-      "50432213256": ["18057074359"],          // tu número -> solo Kathy
-      "208272208490541": ["19580839829625"]    // tu NUEVO LID -> solo Kathy LID
+      "50433543542": ["18057074359"],          // tu número actual -> solo Kathy
+      "111651969888394": ["19580839829625"]    // tu LID actual -> solo Kathy LID
     }
 
     // 🔐 Verificación de protección (solo si hay objetivo)
@@ -73,24 +71,43 @@ export default async function kiss(sock, msg, { usedPrefix = "." }) {
       }
     }
 
-    // 💕 Determinar tipo de beso
-    let str = ""
-    let gifUrl = ""
+    // 💕 Beso a una persona, o a todo el grupo si no menciona a nadie
+    const dirigido = !!(who && who !== sender)
 
-    if (who && who !== sender) {
-      str = `> ❀ *@${name2}* besa a *@${name}* 💋`
-      gifUrl = gifsDirigido[Math.floor(Math.random() * gifsDirigido.length)]
-    } else {
-      str = `> ❀ *@${name2}* reparte besos a todos en el grupo 💋`
-      gifUrl = gifsGrupal[Math.floor(Math.random() * gifsGrupal.length)]
+    const str = dirigido
+      ? `> ⟢ ᴋɪꜱꜱ ⟣\n` +
+        `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n` +
+        `> ╭ 💋 @${name2}\n` +
+        `> ├ ʙᴇꜱᴀ ᴀ\n` +
+        `> ╰▸ 💞 @${name}\n` +
+        `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄`
+      : `> ⟢ ʙᴇꜱᴏꜱ ᴀʟ ɢʀᴜᴘᴏ ⟣\n` +
+        `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n` +
+        `> ╭ 💋 @${name2}\n` +
+        `> ├ ᴛɪʀᴀ ʙᴇꜱᴏꜱ ᴀ\n` +
+        `> ╰▸ 💞 ᴛᴏᴅᴏꜱ 😘\n` +
+        `┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄`
+
+    const mentions = isGroup && who ? [who, sender] : [sender]
+
+    // 🎀 GIF al azar (mp4 con gifPlayback): kiss = persona, kissgrupal = grupo
+    const carpeta = dirigido ? GIFS_DIR : GIFS_DIR_GRUPAL
+    const lista = listarGifs(carpeta)
+
+    if (!lista.length) {
+      console.error(`[kiss] no hay gifs .mp4 en ${carpeta}`)
+      await sock.sendMessage(chatId, { text: str, mentions }, { quoted: msg })
+      return
     }
+
+    const gifPath = lista[Math.floor(Math.random() * lista.length)]
 
     // 📤 Enviar
     await sock.sendMessage(chatId, {
-      video: { url: gifUrl },
+      video: fs.readFileSync(gifPath),
       gifPlayback: true,
       caption: str,
-      mentions: isGroup && who ? [who, sender] : [sender]
+      mentions
     }, { quoted: msg })
 
   } catch (error) {
